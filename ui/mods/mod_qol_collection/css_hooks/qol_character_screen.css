@@ -1,0 +1,435 @@
+/* QoL Collection Character Screen Enhancements
+   (Coherent-safe CSS: no CSS custom properties, no flexbox gap) */
+
+/* ===== 1. Widened Roster UI with Zero-Distortion 3-Slice Background ===== */
+.character-screen .character-screen-statuetes.qol-roster-expanded
+{
+	width: 148.1rem;
+	background-image: none;
+}
+
+.character-screen .character-screen-statuetes.qol-roster-expanded .qol-bg-slice
+{
+	position: absolute;
+	top: 0;
+	height: 90.6rem;
+	background-image: url("coui://gfx/ui/skin/background_inventory.png");
+	background-size: 142.1rem 90.6rem;
+	background-repeat: no-repeat;
+	pointer-events: none;
+	z-index: 0;
+}
+
+.character-screen .character-screen-statuetes.qol-roster-expanded .qol-bg-left
+{
+	left: 0;
+	width: 54.9rem;
+	background-position: 0 0;
+}
+
+.character-screen .character-screen-statuetes.qol-roster-expanded .qol-bg-middle
+{
+	left: 54.9rem;
+	width: 6.0rem;
+	background-position: -35.0rem 0;
+}
+
+.character-screen .character-screen-statuetes.qol-roster-expanded .qol-bg-right
+{
+	left: 60.9rem;
+	width: 87.2rem;
+	background-position: -54.9rem 0;
+}
+
+.character-screen .character-screen-statuetes.qol-roster-expanded .character-screen-container
+{
+	left: 20.9rem;
+	right: auto;
+	width: 109.9rem;
+	z-index: 1;
+}
+
+.character-screen .character-screen-statuetes.qol-roster-expanded .character-screen-container .l-left-content-container
+{
+	left: 0;
+	width: 34.0rem;
+}
+
+.character-screen .character-screen-statuetes.qol-roster-expanded .character-screen-container .qol-middle-content-container
+{
+	top: 0;
+	left: 34.0rem;
+	bottom: 0;
+	width: 6.0rem;
+	position: absolute;
+
+	background-color: rgba(24, 18, 13, 0.94);
+	border-left: 1px solid #594632;
+	border-right: 1px solid #594632;
+	box-shadow: inset 0 0 1.2rem rgba(0, 0, 0, 0.75);
+}
+
+.character-screen .character-screen-statuetes.qol-roster-expanded .character-screen-container .l-right-content-container
+{
+	left: 40.0rem;
+	right: 0;
+}
+
+
+/* ===== 2. Vertical 1-Column Skills & Traits Column ===== */
+.character-screen-container .qol-middle-content-container .skills-module
+{
+	width: 100%;
+	height: 100%;
+	margin-left: 0;
+	position: relative;
+	overflow: hidden;
+}
+
+.character-screen-container .qol-middle-content-container .skills-module .l-list-container
+{
+	top: 0.6rem;
+	left: 0.2rem;
+	right: 0.2rem;
+	bottom: 0.6rem;
+	position: absolute;
+}
+
+.character-screen-container .qol-middle-content-container .skills-module .l-list-container .scroll-container
+{
+	margin-top: 0;
+}
+
+.character-screen-container .qol-middle-content-container .skills-module .skills-row
+{
+	width: 100%;
+	float: none;
+	overflow: hidden;
+}
+
+.character-screen-container .qol-middle-content-container .skills-module .skills-row.qol-has-skills
+{
+	padding-bottom: 0.45rem;
+	margin-bottom: 0.45rem;
+	border-bottom: 1px solid rgba(117, 94, 61, 0.45);
+}
+
+.character-screen-container .qol-middle-content-container .skills-module .skills-row.qol-has-skills:last-child
+{
+	border-bottom: none;
+	margin-bottom: 0;
+}
+
+.character-screen-container .qol-middle-content-container .skills-module .l-skills-group-container
+{
+	float: none;
+	width: 100%;
+}
+
+.character-screen-container .qol-middle-content-container .skills-module .l-skill-groups-container
+{
+	float: none;
+	width: 100%;
+	margin-bottom: 0.15rem;
+}
+
+.character-screen-container .qol-middle-content-container .l-skill-groups-container > img
+{
+	display: block;
+	float: none;
+	clear: both;
+	width: 4.0rem;
+	height: 4.0rem;
+	margin: 0 auto 0.25rem auto;
+}
+
+
+/* ===== 3. Free-Form Build Notes Box (Left Panel) ===== */
+.character-screen-container .qol-build-notes-module
+{
+	width: 97.5%;
+	height: 9.2rem;
+	position: relative;
+	float: left;
+	margin-left: 1.0rem;
+	padding: 0.35rem 0.5rem 0.4rem 0.35rem;
+	box-sizing: border-box;
+}
+
+.character-screen-container .qol-build-notes-module .qol-build-notes-input
+{
+	width: 100%;
+	height: 100%;
+	box-sizing: border-box;
+	resize: none;
+	outline: none;
+
+	padding: 0.45rem 0.6rem;
+	background-color: rgba(20, 15, 11, 0.88);
+	border: 1px solid #5c4934;
+	border-radius: 0.25rem;
+	box-shadow: inset 0 0 0.6rem rgba(0, 0, 0, 0.85);
+
+	font-size: 1.3rem;
+	line-height: 1.55rem;
+	text-shadow: 1px 1px 1px #000000;
+	overflow-y: auto;
+
+	-webkit-user-select: text;
+	user-select: text;
+}
+
+.character-screen-container .qol-build-notes-module .qol-build-notes-input:hover,
+.character-screen-container .qol-build-notes-module.qol-notes-focused .qol-build-notes-input
+{
+	border-color: #c29b5b;
+	background-color: rgba(28, 21, 15, 0.94);
+	box-shadow: inset 0 0 0.6rem rgba(0, 0, 0, 0.85), 0 0 0.35rem rgba(210, 168, 92, 0.35);
+}
+
+.character-screen-container .qol-build-notes-module .qol-build-notes-input::-webkit-input-placeholder,
+.character-screen .qol-levelup-notes-panel .qol-levelup-notes-input::-webkit-input-placeholder
+{
+	color: rgba(196, 173, 134, 0.45);
+	font-style: italic;
+}
+
+
+/* ===== 4. Stat Prioritization Arrows (Character Screen & Level Up Dialog) ===== */
+.character-screen-container .stats-module .l-stats-row > .l-stats-row-icon-column.qol-levelable-stat-icon
+{
+	cursor: pointer;
+}
+
+.character-screen-container .stats-module .l-stats-row > .l-stats-row-icon-column.qol-levelable-stat-icon:hover > img:first-child
+{
+	-webkit-filter: brightness(1.22);
+	filter: brightness(1.22);
+}
+
+.character-screen .ui-control.popup-dialog .levelup-container .row > img.qol-levelup-stat-icon
+{
+	cursor: pointer;
+}
+
+.character-screen .ui-control.popup-dialog .levelup-container .row > img.qol-levelup-stat-icon:hover
+{
+	-webkit-filter: brightness(1.22);
+	filter: brightness(1.22);
+}
+
+.qol-stat-prio-arrow
+{
+	position: absolute;
+	width: 1.4rem;
+	height: 0.95rem;
+	opacity: 0.72;
+	pointer-events: none;
+	z-index: 25;
+}
+
+.qol-stat-prio-arrow.qol-stats-prio-arrow.qol-prio-up
+{
+	top: -0.5rem;
+	bottom: auto;
+	left: 0.6rem;
+}
+
+.qol-stat-prio-arrow.qol-stats-prio-arrow.qol-prio-down
+{
+	top: auto;
+	bottom: -0.5rem;
+	left: 0.6rem;
+}
+
+.qol-stat-prio-arrow.qol-levelup-prio-arrow.qol-prio-up
+{
+	top: -0.35rem;
+	bottom: auto;
+	left: 1.6rem;
+}
+
+.qol-stat-prio-arrow.qol-levelup-prio-arrow.qol-prio-down
+{
+	top: auto;
+	bottom: -0.35rem;
+	left: 1.6rem;
+}
+
+.qol-stat-prio-arrow .qol-arrow-outer,
+.qol-stat-prio-arrow .qol-arrow-inner
+{
+	position: absolute;
+	width: 0;
+	height: 0;
+	display: block;
+}
+
+/* Subdued upward green arrow (above stat) */
+.qol-stat-prio-arrow.qol-prio-up .qol-arrow-outer
+{
+	top: 0;
+	left: 0;
+	border-left: 0.7rem solid transparent;
+	border-right: 0.7rem solid transparent;
+	border-bottom: 0.95rem solid rgba(10, 28, 10, 0.85);
+}
+
+.qol-stat-prio-arrow.qol-prio-up .qol-arrow-inner
+{
+	top: 0.16rem;
+	left: 0.16rem;
+	border-left: 0.54rem solid transparent;
+	border-right: 0.54rem solid transparent;
+	border-bottom: 0.7rem solid #52b852;
+}
+
+/* Subdued downward red arrow (below stat) */
+.qol-stat-prio-arrow.qol-prio-down .qol-arrow-outer
+{
+	top: 0;
+	left: 0;
+	border-left: 0.7rem solid transparent;
+	border-right: 0.7rem solid transparent;
+	border-top: 0.95rem solid rgba(38, 10, 10, 0.85);
+}
+
+.qol-stat-prio-arrow.qol-prio-down .qol-arrow-inner
+{
+	top: 0.09rem;
+	left: 0.16rem;
+	border-left: 0.54rem solid transparent;
+	border-right: 0.54rem solid transparent;
+	border-top: 0.7rem solid #cc4e4e;
+}
+
+
+/* ===== 5. Level Up Dialog Build Notes Panel (Brown Background Below Popup) ===== */
+.character-screen .qol-levelup-notes-panel
+{
+	width: 60.0rem;
+	margin-top: 0.8rem;
+	margin-left: auto;
+	margin-right: auto;
+	padding: 0.8rem 1.4rem 1.0rem 1.4rem;
+	box-sizing: border-box;
+
+	background-color: #2f2116;
+	background-image: linear-gradient(to bottom, #3a291c, #261a11);
+	border: 2px solid #6e5135;
+	border-radius: 0.35rem;
+	box-shadow: 0 0.4rem 1.4rem rgba(0, 0, 0, 0.85), inset 0 0 0.8rem rgba(0, 0, 0, 0.45);
+}
+
+.character-screen .qol-levelup-notes-panel .qol-levelup-notes-header
+{
+	margin-bottom: 0.45rem;
+	text-align: center;
+	font-size: 1.5rem;
+	line-height: 1.8rem;
+	text-shadow: 1px 1px 2px #000000;
+}
+
+.character-screen .qol-levelup-notes-panel .qol-levelup-notes-input
+{
+	width: 100%;
+	height: 8.4rem;
+	box-sizing: border-box;
+	resize: none;
+	outline: none;
+
+	padding: 0.5rem 0.75rem;
+	background-color: rgba(24, 16, 10, 0.72);
+	border: 1px solid #59412b;
+	border-radius: 0.25rem;
+	box-shadow: inset 0 0 0.5rem rgba(0, 0, 0, 0.75);
+
+	font-size: 1.35rem;
+	line-height: 1.7rem;
+	text-shadow: 1px 1px 1px #000000;
+	overflow-y: auto;
+
+	-webkit-user-select: text;
+	user-select: text;
+}
+
+.character-screen .qol-levelup-notes-panel .qol-levelup-notes-input:hover,
+.character-screen .qol-levelup-notes-panel .qol-levelup-notes-input:focus
+{
+	border-color: #c29b5b;
+	background-color: rgba(30, 21, 14, 0.85);
+}
+
+
+/* ===== 6. Endgame Potential Toggle & Projected Stat Labels ===== */
+.qol-proj-shrunk-bar
+{
+	width: 9.2rem;
+}
+
+.qol-proj-shrunk-bar,
+.qol-proj-shrunk-bar .normal-bar,
+.qol-proj-shrunk-bar .preview-bar
+{
+	background-size: 100% 100% !important;
+}
+
+.qol-projected-stat-value
+{
+	position: absolute;
+	top: 0;
+	bottom: 0;
+	margin: auto 0;
+	left: 9.4rem;
+	width: 3.3rem;
+	height: 2.2rem;
+	line-height: 2.2rem;
+	text-align: center;
+	color: #e2c98d;
+	font-size: 1.35rem;
+	font-weight: bold;
+	text-shadow: 0 1px 2px rgba(0, 0, 0, 0.9);
+	pointer-events: none;
+	overflow: hidden;
+	white-space: nowrap;
+}
+
+.qol-allow-overflow
+{
+	overflow: visible !important;
+}
+
+.qol-stats-module-host
+{
+	box-sizing: border-box;
+}
+
+.qol-projected-toggle-container
+{
+	position: absolute;
+	top: 100%;
+	right: 0.6rem;
+	margin-top: 0.35rem;
+	height: auto;
+	padding: 0.55rem 1.0rem 0.55rem 0.85rem;
+	background-color: #261e17;
+	background-image: linear-gradient(to bottom, #2b221a, #211a14);
+	border: 1px solid #594938;
+	border-radius: 3px;
+	box-shadow: 0 2px 5px rgba(0, 0, 0, 0.65);
+	display: flex;
+	align-items: center;
+	z-index: 20;
+	cursor: pointer;
+}
+
+.qol-projected-toggle-label
+{
+	margin-left: 0.65rem;
+	font-size: 1.2rem;
+	line-height: 1.8rem;
+	white-space: nowrap;
+	cursor: pointer;
+	user-select: none;
+	-webkit-user-select: none;
+}

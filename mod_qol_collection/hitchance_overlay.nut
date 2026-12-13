@@ -1,0 +1,696 @@
+// Enemy hit-chance overlay & bar damage-preview feed in tactical combat.
+// Displayed at the bottom-right of each enemy portrait (on top of the morale flag):
+//   - Hit chance % (colored red -> green)
+// Feeds expected armor & health damage previews to MoraleBars so the compact bars
+// blink the exact portion of armor and health that the attack would remove.
+// Shows the basic attack (slot 1) by default, and live-updates when hovering a skill icon
+// in the bottom bar, selecting a skill (click or number key), or hovering a target portrait.
+// Overrides Hardened's attack hit-chance overlay when enabled.
+::QoLCollection.HitchanceOverlay <- {
+	__RecomputeInterval = 0.1,
+	__State = null,
+
+	function reset()
+	{
+		this.__State = {
+			IsDirty = true,
+			IsComputing = false,
+			LastKey = null,
+			LastComputeTime = -1.0,
+			LastPositionKey = null,
+			Entries = null,				// null when hidden; array of { ID, Hitchance, ArmorDmgPct, HpDmgPct, HpLethal, IsAlly, IsPreview }
+			PreviewSkill = null,		// WeakTableRef to target-specific hovered skill, or null
+			PreviewTile = null,			// Target tile of target-specific hovered skill, or null
+			PreviewAffectedTiles = null,
+			HoveredBarSkillID = null	// Skill ID currently hovered in the bottom skill bar
+		};
+	}
+
+	function markDirty( _force = false )
+	{
+		if (this.__State == null || this.__State.IsComputing)
+			return;
+
+		this.__State.IsDirty = true;
+		if (_force)
+			this.__State.LastKey = null;
+	}
+
+	function isAnyOverlayEnabled()
+	{
+		return ::QoLCollection.getSetting("EnableBaseHitchanceOverlay") == true
+			|| ::QoLCollection.getSetting("ShowOverlayArmorDmgPct") == true
+			|| ::QoLCollection.getSetting("ShowOverlayHealthDmgPct") == true;
+	}
+
+	function setPreviewSkill( _skill, _targetTile, _affectedTiles )
+	{
+		if (this.__State == null)
+			this.reset();
+
+		this.__State.PreviewSkill = _skill == null ? null : ::WeakTableRef(_skill);
+		this.__State.PreviewTile = _targetTile;
+		this.__State.PreviewAffectedTiles = _affectedTiles;
+		this.__State.LastKey = null;
+		this.__State.IsDirty = true;
+		this.onFrame();
+	}
+
+	function clearPreviewSkill()
+	{
+		if (this.__State == null)
+			return;
+
+		if (this.__State.PreviewSkill != null || this.__State.PreviewTile != null)
+		{
+			this.__State.PreviewSkill = null;
+			this.__State.PreviewTile = null;
+			this.__State.PreviewAffectedTiles = null;
+			this.__State.LastKey = null;
+			this.__State.IsDirty = true;
+		}
+	}
+
+	function setHoveredBarSkill( _skillId )
+	{
+		if (this.__State == null)
+			this.reset();
+
+		if (this.__State.HoveredBarSkillID == _skillId)
+			return;
+
+		this.__State.HoveredBarSkillID = _skillId;
+		this.__State.LastKey = null;
+		this.__State.IsDirty = true;
+		this.onFrame();
+	}
+
+	function clearHoveredBarSkill( _skillId = null )
+	{
+		if (this.__State == null)
+			return;
+
+		if (_skillId != null && this.__State.HoveredBarSkillID != _skillId)
+			return;
+
+		if (this.__State.HoveredBarSkillID != null)
+		{
+			this.__State.HoveredBarSkillID = null;
+			this.__State.LastKey = null;
+			this.__State.IsDirty = true;
+			this.onFrame();
+		}
+	}
+
+	function isReforgedOverlayActive()
+	{
+		return ("Reforged" in ::getroottable())
+			&& ::Reforged != null
+			&& ("HitchanceOverlay" in ::Reforged)
+			&& ::Reforged.HitchanceOverlay != null
+			&& ::Reforged.HitchanceOverlay.isShowingLabels();
+	}
+
+	function callJS( _fn, _data )
+	{
+		if (!::Tactical.isActive() || !("State" in ::Tactical) || ::Tactical.State == null)
+			return;
+
+		local screen = ::Tactical.State.m.TacticalScreen;
+		if (screen != null && screen.m.JSHandle != null)
+		{
+			screen.m.JSHandle.asyncCall(_fn, _data);
+		}
+	}
+
+	function clear()
+	{
+		if (this.__State == null)
+			return;
+
+		local s = this.__State;
+		s.LastKey = null;
+		s.LastPositionKey = null;
+		if (s.Entries != null)
+		{
+			s.Entries = null;
+			this.callJS("QoL_clearHitchanceLabels", null);
+		}
+		if ("MoraleBars" in ::QoLCollection)
+		{
+			::QoLCollection.MoraleBars.setDamagePreviews(null);
+		}
+	}
+
+	function getCameraState()
+	{
+		local camera = ::Tactical.getCamera();
+		local pos = camera.getPos();
+		return {
+			X = pos.X,
+			Y = pos.Y,
+			Zoom = camera.Zoom,
+			Level = camera.Level,
+			UIScale = ::Settings.getVideoMode().UIScale
+		};
+	}
+
+	function getPositionKey( _camera )
+	{
+		local ret = format("%f,%f,%f,%i,%f", _camera.X, _camera.Y, _camera.Zoom, _camera.Level, _camera.UIScale);
+		if (this.__State.Entries != null)
+		{
+			local nav = ::Tactical.getNavigator();
+			foreach (entry in this.__State.Entries)
+			{
+				local actor = ::Tactical.getEntityByID(entry.ID);
+				if (actor != null && nav.isTravelling(actor))
+					ret += "|" + entry.ID;
+			}
+		}
+		return ret;
+	}
+
+	// Anchored at the bottom-right of each character portrait (on top of the morale flag)
+	function getLabelPosition( _actor, _camera )
+	{
+		local ret = {
+			id = _actor.getID(),
+			x = 0.0,
+			y = 0.0,
+			scale = 1.0,
+			visible = false
+		};
+
+		if (!_actor.isAlive() || !_actor.isPlacedOnMap() || _actor.isHiddenToPlayer() || ::Tactical.getNavigator().isTravelling(_actor))
+			return ret;
+
+		local tile = _actor.getTile();
+		local f = 1.0 / (_camera.Zoom * _camera.UIScale);
+		local zoomScale = ::Math.maxf(0.55, ::Math.minf(1.10, 1.0 / _camera.Zoom));
+		local scaleSetting = ::QoLCollection.getSetting("HitchanceOverlayScale");
+		if (scaleSetting == null || scaleSetting <= 0)
+			scaleSetting = 1.0;
+
+		ret.visible = true;
+		ret.scale = zoomScale * (1.5 / _camera.UIScale) * scaleSetting;
+
+		if (tile.Level > _camera.Level)
+		{
+			// Bottom-right corner of the elevated portrait marker
+			local levelDrop = (tile.Level - _camera.Level) * 40.0;
+			local markerRadius = 20.0 / _camera.UIScale;
+			ret.x = (tile.Pos.X - _camera.X) * f + markerRadius;
+			ret.y = (_camera.Y - tile.Pos.Y + levelDrop) * f + markerRadius;
+			return ret;
+		}
+
+		// Bottom-right corner of the character portrait (directly over the morale flag)
+		ret.x = (tile.Pos.X + 40.0 - _camera.X) * f;
+		ret.y = (_camera.Y - tile.Pos.Y + 14.0) * f;
+		return ret;
+	}
+
+	function buildUIData( _entries, _camera )
+	{
+		local opacitySetting = ::QoLCollection.getSetting("AbilityMenuOpacity");
+		local opacity = opacitySetting == null ? 1.0 : ::Math.maxf(0.15, ::Math.minf(1.0, opacitySetting.tofloat()));
+
+		local ret = [];
+		foreach (entry in _entries)
+		{
+			local actor = ::Tactical.getEntityByID(entry.ID);
+			if (actor == null)
+				continue;
+
+			if (entry.Hitchance == null)
+				continue;
+
+			local data = this.getLabelPosition(actor, _camera);
+			data.hitchance <- entry.Hitchance;
+			data.isAlly <- entry.IsAlly;
+			data.isPreview <- entry.IsPreview;
+			data.opacity <- opacity;
+			ret.push(data);
+		}
+		return ret;
+	}
+
+	function buildPositionsUIData( _entries, _camera )
+	{
+		local ret = [];
+		foreach (entry in _entries)
+		{
+			local actor = ::Tactical.getEntityByID(entry.ID);
+			if (actor == null)
+			{
+				ret.push({ id = entry.ID, x = 0.0, y = 0.0, scale = 1.0, visible = false });
+			}
+			else
+			{
+				ret.push(this.getLabelPosition(actor, _camera));
+			}
+		}
+		return ret;
+	}
+
+	// Compute bar damage preview fractions (fraction of max head armor, body armor, and HP)
+	// for whichever body part is more likely to be hit (body by default, head when HeadChance > 50).
+	function computeBarDamagePreview( _activeEntity, _skill, _target, _showArmor, _showHp )
+	{
+		local ret = { HeadDmg = 0.0, BodyDmg = 0.0, HpDmg = 0.0, HpLethal = false };
+		if (!_showArmor && !_showHp)
+			return ret;
+
+		local info = ::QoLCollection.KillChance.calculate(_activeEntity, _skill, _target);
+		if (info == null)
+			return ret;
+
+		local useHead = (info.HeadChance > 50);
+		if (_showArmor)
+		{
+			if (useHead && info.HeadHasArmor && info.HeadArmorPct > 0)
+				ret.HeadDmg = info.HeadArmorPct.tofloat() / 100.0;
+			else if (!useHead && info.BodyHasArmor && info.BodyArmorPct > 0)
+				ret.BodyDmg = info.BodyArmorPct.tofloat() / 100.0;
+		}
+		if (_showHp)
+		{
+			local rawRemHp = useHead ? info.HeadRawRemHpPct : info.BodyRawRemHpPct;
+			local maxHpPct = useHead ? info.HeadHpPct : info.BodyHpPct;
+			if (rawRemHp >= 100)
+			{
+				ret.HpLethal = true;
+				ret.HpDmg = 1.0;
+			}
+			else if (maxHpPct > 0)
+			{
+				ret.HpDmg = maxHpPct.tofloat() / 100.0;
+			}
+		}
+		return ret;
+	}
+
+	function syncMoraleBarPreviews( _entries )
+	{
+		if (!("MoraleBars" in ::QoLCollection))
+			return;
+
+		if (_entries == null || _entries.len() == 0)
+		{
+			::QoLCollection.MoraleBars.setDamagePreviews(null);
+			return;
+		}
+
+		local previews = {};
+		foreach (entry in _entries)
+		{
+			if (entry.HeadDmg > 0.0 || entry.BodyDmg > 0.0 || entry.HpDmg > 0.0 || entry.HpLethal)
+			{
+				previews[entry.ID] <- {
+					headDmg = entry.HeadDmg,
+					bodyDmg = entry.BodyDmg,
+					hpDmg = entry.HpDmg,
+					hpLethal = entry.HpLethal
+				};
+			}
+		}
+
+		::QoLCollection.MoraleBars.setDamagePreviews(previews.len() > 0 ? previews : null);
+	}
+
+	// Target-specific preview (hovering a target portrait above a skill or hovering a tile bar ability)
+	function computePreviewEntries( _activeEntity, _skill, _targetTile, _affectedTiles, _showHC, _showArmor, _showHp )
+	{
+		local entries = [];
+		if (_skill == null || _skill.isGarbage())
+			return entries;
+
+		local usesHC = _skill.isUsingHitchance() && (_skill.isAttack() || _skill.getID() == "actives.rf_hook_shield");
+		if (!usesHC && !_skill.isAttack())
+			return entries;
+
+		local tiles = [];
+		if (_affectedTiles != null && _affectedTiles.len() > 0)
+		{
+			tiles = _affectedTiles;
+		}
+		else if (_targetTile != null)
+		{
+			tiles = [_targetTile];
+		}
+
+		local seen = {};
+		foreach (tile in tiles)
+		{
+			if (tile == null || !tile.IsOccupiedByActor)
+				continue;
+
+			local target = tile.getEntity();
+			if (target == null || !target.isAlive() || !target.isPlacedOnMap() || target.isHiddenToPlayer() || !target.isAttackable())
+				continue;
+
+			local id = target.getID();
+			if (id in seen)
+				continue;
+			seen[id] <- true;
+
+			local hc = (_showHC && usesHC) ? _skill.getHitchance(target) : null;
+			local dmg = this.computeBarDamagePreview(_activeEntity, _skill, target, _showArmor, _showHp);
+			if (hc == null && dmg.HeadDmg <= 0.0 && dmg.BodyDmg <= 0.0 && dmg.HpDmg <= 0.0 && !dmg.HpLethal)
+				continue;
+
+			entries.push({
+				ID = id,
+				Hitchance = hc,
+				HeadDmg = dmg.HeadDmg,
+				BodyDmg = dmg.BodyDmg,
+				HpDmg = dmg.HpDmg,
+				HpLethal = dmg.HpLethal,
+				IsAlly = target.isAlliedWith(_activeEntity),
+				IsPreview = true
+			});
+		}
+
+		return entries;
+	}
+
+	// Evaluate a specific skill (hovered in skill bar, selected via click/hotkey, or default slot 1)
+	// against all visible targetable enemies in range.
+	function computeSkillEntries( _activeEntity, _skill, _isPreview, _showHC, _showArmor, _showHp )
+	{
+		local entries = [];
+		if (_skill == null || _skill.isGarbage() || !_skill.isUsable() || !_skill.isAffordable())
+			return entries;
+
+		local usesHC = _skill.isUsingHitchance() && (_skill.isAttack() || _skill.getID() == "actives.rf_hook_shield");
+		if (!usesHC && !_skill.isAttack())
+			return entries;
+
+		local myTile = _activeEntity.getTile();
+		if (myTile == null)
+			return entries;
+
+		local self = this;
+		local seen = {};
+		local addEnemy = function( _enemy )
+		{
+			if (_enemy == null || !_enemy.isAlive() || !_enemy.isPlacedOnMap() || _enemy.isHiddenToPlayer())
+				return;
+			if (_enemy.isAlliedWith(_activeEntity) || !_enemy.isAttackable())
+				return;
+
+			local eid = _enemy.getID();
+			if (eid in seen)
+				return;
+			seen[eid] <- true;
+
+			local hc = (_showHC && usesHC) ? _skill.getHitchance(_enemy) : null;
+			local dmg = self.computeBarDamagePreview(_activeEntity, _skill, _enemy, _showArmor, _showHp);
+			if (hc == null && dmg.HeadDmg <= 0.0 && dmg.BodyDmg <= 0.0 && dmg.HpDmg <= 0.0 && !dmg.HpLethal)
+				return;
+
+			entries.push({
+				ID = eid,
+				Hitchance = hc,
+				HeadDmg = dmg.HeadDmg,
+				BodyDmg = dmg.BodyDmg,
+				HpDmg = dmg.HpDmg,
+				HpLethal = dmg.HpLethal,
+				IsAlly = false,
+				IsPreview = _isPreview
+			});
+		};
+
+		if (!_skill.isTargeted())
+		{
+			// Untargeted attacks such as Round Swing hit adjacent tiles
+			for (local d = 0; d < 6; ++d)
+			{
+				if (!myTile.hasNextTile(d))
+					continue;
+				local nextTile = myTile.getNextTile(d);
+				if (nextTile != null && nextTile.IsVisibleForPlayer && nextTile.IsOccupiedByActor && ::Math.abs(myTile.Level - nextTile.Level) <= 1)
+				{
+					addEnemy(nextTile.getEntity());
+				}
+			}
+			return entries;
+		}
+
+		foreach (enemy in ::Tactical.Entities.getAllInstancesAsArray())
+		{
+			if (enemy == null || !enemy.isAlive() || !enemy.isPlacedOnMap() || enemy.isHiddenToPlayer())
+				continue;
+			if (enemy.isAlliedWith(_activeEntity) || !enemy.isAttackable())
+				continue;
+
+			local enemyTile = enemy.getTile();
+			if (enemyTile == null || !enemyTile.IsVisibleForPlayer)
+				continue;
+
+			if (_skill.isInRange(enemyTile) && _skill.isUsableOn(enemyTile))
+			{
+				addEnemy(enemy);
+			}
+		}
+
+		return entries;
+	}
+
+	// Default mode: evaluate the basic attack in slot 1 (falling back to the first usable hit-chance attack)
+	function computeBaseEntries( _activeEntity, _showHC, _showArmor, _showHp )
+	{
+		local activeSkills = _activeEntity.getSkills().queryActives();
+		local basicSkill = null;
+
+		// Prefer the skill in the 1 position (index 0)
+		if (activeSkills.len() > 0)
+		{
+			local first = activeSkills[0];
+			if (first != null && !first.isGarbage() && !first.isHidden() && first.isTargeted() && first.isAttack() && first.isUsingHitchance() && first.isUsable() && first.isAffordable())
+			{
+				basicSkill = first;
+			}
+		}
+
+		if (basicSkill == null)
+		{
+			foreach (s in activeSkills)
+			{
+				if (s == null || s.isGarbage() || s.isHidden())
+					continue;
+				if (!s.isTargeted() || !s.isAttack() || !s.isUsingHitchance())
+					continue;
+				if (!s.isUsable() || !s.isAffordable())
+					continue;
+
+				basicSkill = s;
+				break;
+			}
+		}
+
+		if (basicSkill == null)
+			return [];
+
+		return this.computeSkillEntries(_activeEntity, basicSkill, false, _showHC, _showArmor, _showHp);
+	}
+
+	function canShow()
+	{
+		if (!::Tactical.isActive() || !("State" in ::Tactical) || ::Tactical.State == null)
+			return false;
+
+		local state = ::Tactical.State;
+		if (state.isBattleEnded() || state.isInCharacterScreen() || state.isInLoadingScreen())
+			return false;
+
+		// Show when idle OR when a skill is selected (via click or number key),
+		// but hide during movement path preview so ZOC movement previews stay clean.
+		local actionState = state.getCurrentActionState();
+		if (actionState != null && actionState != ::Const.Tactical.ActionState.SkillSelected)
+			return false;
+
+		return true;
+	}
+
+	function getActivePlayerEntity()
+	{
+		if (!("TurnSequenceBar" in ::Tactical) || ::Tactical.TurnSequenceBar == null)
+			return null;
+
+		local active = ::Tactical.TurnSequenceBar.getActiveEntity();
+		if (active == null || !active.isAlive() || !active.isPlacedOnMap() || !active.isPlayerControlled())
+			return null;
+
+		if (::Tactical.getNavigator().isTravelling(active))
+			return null;
+
+		return active;
+	}
+
+	function onFrame()
+	{
+		if (this.__State == null)
+			this.reset();
+
+		if (!this.canShow())
+		{
+			this.clear();
+			return;
+		}
+
+		local active = this.getActivePlayerEntity();
+		if (active == null)
+		{
+			this.clear();
+			return;
+		}
+
+		// When per-tile always-show ability menus are active (Action List disabled), those menus already show hit chances
+		if (!::QoLCollection.getSetting("EnableActionListMenu") && ::QoLCollection.getSetting("EnableOneClickAbilities") && ::QoLCollection.getSetting("AlwaysShowAbilityMenus"))
+		{
+			this.clear();
+			return;
+		}
+
+		local showHC = ::QoLCollection.getSetting("EnableBaseHitchanceOverlay") == true;
+		local showArmor = ::QoLCollection.getSetting("ShowOverlayArmorDmgPct") == true;
+		local showHp = ::QoLCollection.getSetting("ShowOverlayHealthDmgPct") == true;
+
+		if (!showHC && !showArmor && !showHp)
+		{
+			this.clear();
+			return;
+		}
+
+		local s = this.__State;
+		local state = ::Tactical.State;
+		local previewSkill = (s.PreviewSkill != null && !s.PreviewSkill.isNull()) ? s.PreviewSkill.get() : null;
+		local hoveredBarSkill = (s.HoveredBarSkillID != null) ? active.getSkills().getSkillByID(s.HoveredBarSkillID) : null;
+		local selectedSkill = null;
+		if (state.getCurrentActionState() == ::Const.Tactical.ActionState.SkillSelected && state.getSelectedSkillID() != null)
+		{
+			selectedSkill = active.getSkills().getSkillByID(state.getSelectedSkillID());
+		}
+
+		local mode = "base";
+		local activeSkillID = "";
+		if (previewSkill != null)
+		{
+			mode = "target_preview";
+			activeSkillID = previewSkill.getID();
+		}
+		else if (hoveredBarSkill != null)
+		{
+			mode = "bar_hover";
+			activeSkillID = hoveredBarSkill.getID();
+		}
+		else if (selectedSkill != null)
+		{
+			mode = "selected";
+			activeSkillID = selectedSkill.getID();
+		}
+		else if (this.isReforgedOverlayActive())
+		{
+			this.clear();
+			return;
+		}
+
+		local myTile = active.getTile();
+		local previewTileID = s.PreviewTile != null ? s.PreviewTile.ID : -1;
+		local mainhand = active.getItems().getItemAtSlot(::Const.ItemSlot.Mainhand);
+		local mainhandID = mainhand != null ? mainhand.getInstanceID() : "";
+		local scaleSetting = ::QoLCollection.getSetting("HitchanceOverlayScale");
+		local opacitySetting = ::QoLCollection.getSetting("AbilityMenuOpacity");
+
+		local key = format("%s|%i|%i|%i|%i|%s|%s|%i|%f|%.2f|%i|%i|%i",
+			mode,
+			active.getID(),
+			myTile.ID,
+			active.getActionPoints(),
+			active.getFatigue(),
+			mainhandID,
+			activeSkillID,
+			previewTileID,
+			scaleSetting == null ? 1.0 : scaleSetting.tofloat(),
+			opacitySetting == null ? 1.0 : opacitySetting.tofloat(),
+			showHC ? 1 : 0,
+			showArmor ? 1 : 0,
+			showHp ? 1 : 0
+		);
+
+		local now = ::Time.getRealTimeF();
+		if (key != s.LastKey || (s.IsDirty && now - s.LastComputeTime >= this.__RecomputeInterval))
+		{
+			s.LastKey = key;
+			s.LastComputeTime = now;
+			s.IsDirty = false;
+
+			local entries = [];
+			s.IsComputing = true;
+			try
+			{
+				if (mode == "target_preview")
+				{
+					entries = this.computePreviewEntries(active, previewSkill, s.PreviewTile, s.PreviewAffectedTiles, true, showArmor, showHp);
+				}
+				else if (mode == "bar_hover")
+				{
+					entries = this.computeSkillEntries(active, hoveredBarSkill, true, true, showArmor, showHp);
+				}
+				else if (mode == "selected")
+				{
+					entries = this.computeSkillEntries(active, selectedSkill, true, true, showArmor, showHp);
+				}
+				else
+				{
+					entries = this.computeBaseEntries(active, showHC, showArmor, showHp);
+				}
+			}
+			catch (err)
+			{
+				s.IsComputing = false;
+				::logError("QoLCollection HitchanceOverlay compute error: " + err);
+				this.clear();
+				return;
+			}
+			s.IsComputing = false;
+
+			if (entries.len() == 0)
+			{
+				if (s.Entries != null)
+				{
+					s.Entries = null;
+					this.callJS("QoL_clearHitchanceLabels", null);
+				}
+				this.syncMoraleBarPreviews(null);
+				return;
+			}
+
+			s.Entries = entries;
+			this.syncMoraleBarPreviews(entries);
+			local camera = this.getCameraState();
+			s.LastPositionKey = this.getPositionKey(camera);
+			local uiData = this.buildUIData(entries, camera);
+			if (uiData.len() > 0)
+				this.callJS("QoL_setHitchanceLabels", uiData);
+			else
+				this.callJS("QoL_clearHitchanceLabels", null);
+			return;
+		}
+
+		if (s.Entries == null)
+			return;
+
+		local camera = this.getCameraState();
+		local posKey = this.getPositionKey(camera);
+		if (posKey != s.LastPositionKey)
+		{
+			s.LastPositionKey = posKey;
+			this.callJS("QoL_updateHitchancePositions", this.buildPositionsUIData(s.Entries, camera));
+		}
+	}
+};
+
+::QoLCollection.HitchanceOverlay.reset();

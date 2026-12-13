@@ -28,7 +28,7 @@ jobs:
 
       # unnecessary because the release by default zips all the source code!
       - name: zipmod
-        run: zip -r ${{ github.event.repository.name }}.zip scripts hooks script_hooks
+        run: zip -r ${{ github.event.repository.name }}.zip scripts mod_qol_collection ui
 
       - name: commitmessage
         run: echo "::set-output name=commitmessage::$(git log -1 --pretty=format:"%s")"

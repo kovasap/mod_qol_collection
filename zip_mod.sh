@@ -5,9 +5,9 @@ set -euo pipefail
 
 cd "$(dirname "$0")"
 
-MOD_NAME="mod_name"
+MOD_NAME="mod_qol_collection"
 ZIP_FILE="${MOD_NAME}.zip"
-CONTENTS=(scripts "${MOD_NAME}" ui gfx)
+CONTENTS=(scripts "${MOD_NAME}" ui)
 
 if ! command -v zip >/dev/null 2>&1; then
 	echo "error: 'zip' is required but was not found in PATH" >&2
