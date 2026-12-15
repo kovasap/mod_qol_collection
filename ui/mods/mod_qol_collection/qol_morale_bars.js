@@ -45,12 +45,13 @@ QoL_MoraleBars.ARMOR_SHIFT = 8.4;
 
 QoL_MoraleBars.prototype.refreshCenter = function()
 {
-	var w = this.mContainer !== null ? this.mContainer.width() : 0;
-	var h = this.mContainer !== null ? this.mContainer.height() : 0;
+	var el = (this.mContainer !== null && this.mContainer.length > 0) ? this.mContainer[0] : null;
+	var w = (el !== null && el.clientWidth > 0) ? el.clientWidth : 0;
+	var h = (el !== null && el.clientHeight > 0) ? el.clientHeight : 0;
 	if (!w || w <= 0)
-		w = $(window).width() || 1280;
+		w = window.innerWidth || $(window).width() || 1280;
 	if (!h || h <= 0)
-		h = $(window).height() || 720;
+		h = window.innerHeight || $(window).height() || 720;
 	this.mCachedCenterX = w * 0.5;
 	this.mCachedCenterY = h * 0.5;
 };
@@ -68,7 +69,6 @@ QoL_MoraleBars.prototype.create = function( _parentDiv )
 	});
 	// Prepend into TacticalScreen container so tactical HUD panels and tooltips draw above it.
 	_parentDiv.prepend(this.mContainer);
-	this.refreshCenter();
 
 	this.mResizeHandler = function()
 	{
@@ -752,8 +752,7 @@ QoL_MoraleBars.prototype.setEntries = function( _entries )
 		return;
 
 	this.mSyncRequested = false;
-	if (this.mCachedCenterX <= 0 || this.mCachedCenterY <= 0)
-		this.refreshCenter();
+	this.refreshCenter();
 
 	var keep = {};
 
@@ -905,4 +904,6 @@ QoL_MoraleBars.prototype.clear = function()
 	});
 	this.mItemCount = 0;
 	this.mSyncRequested = false;
+	this.mCachedCenterX = 0;
+	this.mCachedCenterY = 0;
 };

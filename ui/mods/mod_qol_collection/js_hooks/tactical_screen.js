@@ -103,6 +103,18 @@ TacticalScreen.prototype.createDIV = function( _parentDiv )
 	this.mQoL_StatusOverlay.create(this.mContainer);
 };
 
+QoLCollection.Hooks.TacticalScreen_show = TacticalScreen.prototype.show;
+TacticalScreen.prototype.show = function()
+{
+	QoLCollection.Hooks.TacticalScreen_show.call(this);
+
+	if (this.mQoL_MoraleBars !== null && this.mQoL_MoraleBars !== undefined)
+	{
+		this.mQoL_MoraleBars.refreshCenter();
+		this.mQoL_MoraleBars.applyAllTransforms();
+	}
+};
+
 QoLCollection.Hooks.TacticalScreen_hide = TacticalScreen.prototype.hide;
 TacticalScreen.prototype.hide = function()
 {
@@ -311,10 +323,83 @@ if (typeof TacticalScreenTurnSequenceBarModule !== 'undefined')
 			QoLCollection.ActiveActionList.scheduleLayout();
 	};
 
+	QoLCollection.Hooks.TSB_showStatsPanel = TacticalScreenTurnSequenceBarModule.prototype.showStatsPanel;
+	TacticalScreenTurnSequenceBarModule.prototype.showStatsPanel = function( _show, _instant )
+	{
+		if (this.mQoL_StatsWatchdog !== undefined && this.mQoL_StatsWatchdog !== null)
+		{
+			clearTimeout(this.mQoL_StatsWatchdog);
+			this.mQoL_StatsWatchdog = null;
+		}
+
+		// Prevent a still-running fade-out animation's `complete` callback from firing during
+		// velocity("finish", true) and re-adding `display-none` onto the bro's stats panel.
+		if (_show === true && (_instant === undefined || typeof(_instant) !== 'boolean'))
+		{
+			var panels = [
+				this.mStatsContainer,
+				this.mEndTurnButtonContainer,
+				this.mEndTurnAllButtonContainer,
+				this.mWaitTurnButtonContainer,
+				this.mWaitTurnAllButtonContainer,
+				this.mSkillsContainer
+			];
+			for (var i = 0; i < panels.length; ++i)
+			{
+				var p = panels[i];
+				if (p !== null && p !== undefined && p.length > 0)
+				{
+					p.velocity('stop', true);
+					p.removeClass('display-none').addClass('display-block');
+				}
+			}
+		}
+
+		QoLCollection.Hooks.TSB_showStatsPanel.call(this, _show, _instant);
+	};
+
 	QoLCollection.Hooks.TSB_showEntitySkillbar = TacticalScreenTurnSequenceBarModule.prototype.showEntitySkillbar;
 	TacticalScreenTurnSequenceBarModule.prototype.showEntitySkillbar = function( _show )
 	{
+		if (this.mQoL_StatsWatchdog !== undefined && this.mQoL_StatsWatchdog !== null)
+		{
+			clearTimeout(this.mQoL_StatsWatchdog);
+			this.mQoL_StatsWatchdog = null;
+		}
+
+		if (_show === true && this.mSkillsContainer !== null && this.mSkillsContainer !== undefined)
+		{
+			this.mSkillsContainer.removeClass('display-none').addClass('display-block');
+		}
+
 		QoLCollection.Hooks.TSB_showEntitySkillbar.call(this, _show);
+
+		// When a player bro's abilities are shown at battle start, ensure the name & stats panel
+		// to the left of the abilities was not left hidden by a rapid enemy-turn fade-out race.
+		if (_show === true && this.mStatsContainer !== null && this.mStatsContainer !== undefined)
+		{
+			if (this.mStatsContainer.hasClass('display-none'))
+			{
+				this.showStatsPanel(true);
+			}
+
+			var self = this;
+			this.mQoL_StatsWatchdog = setTimeout(function()
+			{
+				self.mQoL_StatsWatchdog = null;
+				if (self.mStatsContainer === null || self.mSkillsContainer === null)
+					return;
+				var hasSkills = self.mSkillsContainer.find('.l-skill').length > 0;
+				var skillsVisible = hasSkills && !self.mSkillsContainer.hasClass('display-none') && parseFloat(self.mSkillsContainer.css('opacity')) > 0.5;
+				if (!skillsVisible)
+					return;
+				var statsHidden = self.mStatsContainer.hasClass('display-none') || parseFloat(self.mStatsContainer.css('opacity')) < 0.5;
+				if (statsHidden)
+				{
+					self.showStatsPanel(true, true);
+				}
+			}, 280);
+		}
 
 		if (QoLCollection.ActiveActionList !== null)
 		{

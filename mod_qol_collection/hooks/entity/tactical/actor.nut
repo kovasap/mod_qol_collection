@@ -17,9 +17,7 @@
 		__original(_tile, _numTiles);
 		if (::Tactical.isActive())
 		{
-			::QoLCollection.EndedTurnTint.diagHook("actor.onMovementStart");
-			::QoLCollection.EndedTurnTint.diagMoveSnapshot("onMovementStart:postOrig", this.getName());
-			::QoLCollection.EndedTurnTint.ensureAllTinted(true, "actor.onMovementStart");
+			::QoLCollection.EndedTurnTint.ensureAllTinted(true);
 		}
 	}}.onMovementStart;
 
@@ -28,9 +26,7 @@
 		local ret = __original(_tile, _levelDifference);
 		if (::Tactical.isActive())
 		{
-			::QoLCollection.EndedTurnTint.diagHook("actor.onMovementStep");
-			::QoLCollection.EndedTurnTint.diagMoveSnapshot("onMovementStep:postOrig", this.getName());
-			::QoLCollection.EndedTurnTint.ensureAllTinted(true, "actor.onMovementStep");
+			::QoLCollection.EndedTurnTint.ensureAllTinted(true);
 		}
 		return ret;
 	}}.onMovementStep;
@@ -40,9 +36,7 @@
 		__original(_tile);
 		if (::Tactical.isActive())
 		{
-			::QoLCollection.EndedTurnTint.diagHook("actor.onMovementFinish");
-			::QoLCollection.EndedTurnTint.diagMoveSnapshot("onMovementFinish:postOrig", this.getName());
-			::QoLCollection.EndedTurnTint.ensureAllTinted(true, "actor.onMovementFinish");
+			::QoLCollection.EndedTurnTint.ensureAllTinted(true);
 			::QoLCollection.HitchanceOverlay.markDirty(true);
 			::QoLCollection.StatusOverlay.markDirty();
 			::QoLCollection.MoraleBars.markDirty();
@@ -148,8 +142,7 @@
 		{
 			::QoLCollection.EndedTurnTint.restoreActor(this, "onAppearanceChanged");
 			__original(_appearance, false);
-			local turnDone = (("IsTurnDone" in this.m) && this.m.IsTurnDone) || this.isTurnDone();
-			if (this.isAlive() && turnDone && ::QoLCollection.getSetting("TintEndedTurnCharacters") == true)
+			if (this.isAlive() && ::QoLCollection.getSetting("TintEndedTurnCharacters") == true)
 				::QoLCollection.EndedTurnTint.applyTint(this);
 			if (_setDirty)
 				this.setDirty(true);

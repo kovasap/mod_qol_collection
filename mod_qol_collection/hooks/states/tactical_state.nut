@@ -61,31 +61,15 @@
 
 	q.onUpdate = @(__original) { function onUpdate()
 	{
-		::QoLCollection.EndedTurnTint.diagHook("tactical_state.onUpdate");
 		__original();
 		::QoLCollection.MoraleBars.syncPositionsNow();
-		::QoLCollection.EndedTurnTint.ensureAllTinted(false, "tactical_state.onUpdate");
+		::QoLCollection.EndedTurnTint.ensureAllTinted(false);
 	}}.onUpdate;
 
 	q.onRender = @(__original) { function onRender()
 	{
-		::QoLCollection.EndedTurnTint.diagHook("tactical_state.onRender");
-		if (::Tactical.isActive() && ("TurnSequenceBar" in ::Tactical) && ::Tactical.TurnSequenceBar != null)
-		{
-			local act = ::Tactical.TurnSequenceBar.getActiveEntity();
-			if (act != null && ::Tactical.getNavigator().isTravelling(act))
-			{
-				local now = ::Time.getRealTimeF();
-				local d = ::QoLCollection.EndedTurnTint.__Diag;
-				if (d != null && (d.LastRenderMoveLogTime < 0 || now - d.LastRenderMoveLogTime > 0.25))
-				{
-					d.LastRenderMoveLogTime = now;
-					::QoLCollection.EndedTurnTint.diagMoveSnapshot("onRender:travelling", act.getName());
-				}
-			}
-		}
 		::QoLCollection.MoraleBars.syncPositionsNow();
-		::QoLCollection.EndedTurnTint.ensureAllTinted(false, "tactical_state.onRender");
+		::QoLCollection.EndedTurnTint.ensureAllTinted(false);
 		__original();
 	}}.onRender;
 
