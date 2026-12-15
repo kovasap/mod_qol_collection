@@ -1,14 +1,11 @@
-// Curved parenthesis-style health & armor arcs flanking every visible living character:
-//   - Front parenthesis (direction the character is facing): Head Armor (top half), small gap,
-//     Body Armor (bottom half).
-//   - Back parenthesis (behind the character): Health bar, with an active Nine Lives icon at its
-//     base (until triggered) and temporary injury/bleeding icons stacked on the inside between the
-//     arc and the character.
-//   - Fixed-capacity tracking (default 120 per full arc, configurable): values above 120 display
-//     inner dots along the inside of the curve (each worth 120); losing 120 removes a dot and
-//     wraps the outer arc back to full.
-//   - Low values (<= 20) render as plain compact numbers (red for HP, grey for armor), and
-//     broken armor (0 after starting with armor) renders as a plain grey "-".
+// Curved health & armor arcs on the back side of every visible living character:
+//   - Inner arc: Health bar, with an active Nine Lives icon at its base (until triggered) and
+//     temporary injury/bleeding icons stacked on the inside between the arc and the character.
+//   - Outer arc (just outside the health bar): Head Armor (top half), small gap, Body Armor
+//     (bottom half).
+//   - Fixed-capacity layered tracking (default 120 per full arc, configurable): values above 120
+//     render a deeper-colored backing bar underneath the brighter active top bar; only the final
+//     <= 120 bar reveals the dark empty track behind it.
 //   - Active damage-reduction abilities or passives (e.g. Indomitable, One with the Shield,
 //     Nimble, Battle Forged, Poise, Bone Platings, etc.) add a yellow glowing outline to the
 //     affected bar(s).
@@ -17,8 +14,7 @@
 	__State = null,
 
 	// World-unit geometry centered on the character torso at Zoom = 1
-	BodyCenterOffsetY = 34.0,	// World units above tile center to torso center
-	ArcBoxWorld = 92.0,			// Square SVG viewBox size in world units (arcs sit ~37 units from center)
+	ArcBoxWorld = 96.0,			// Square SVG viewBox size in world units
 	TurnNumberGlyphH = 93.5,	// Exact glyph height in Turn Order Numbers sprite sheet
 
 	function reset()
@@ -149,7 +145,7 @@
 	{
 		local val = ::QoLCollection.getSetting("MoraleBarsOpacity");
 		if (val == null)
-			return 0.95;
+			return 0.7;
 		return ::Math.maxf(0.05, ::Math.minf(1.0, val.tofloat()));
 	}
 
@@ -167,6 +163,30 @@
 		if (val == null)
 			return 120;
 		return ::Math.clamp(::Math.round(val.tofloat()), 60, 240);
+	}
+
+	function getOffsetX()
+	{
+		local val = ::QoLCollection.getSetting("MoraleBarsOffsetX");
+		if (val == null)
+			return 50.0;
+		return ::Math.maxf(14.0, ::Math.minf(70.0, val.tofloat()));
+	}
+
+	function getOffsetY()
+	{
+		local val = ::QoLCollection.getSetting("MoraleBarsOffsetY");
+		if (val == null)
+			return 6.0;
+		return ::Math.maxf(-10.0, ::Math.minf(60.0, val.tofloat()));
+	}
+
+	function getCurvature()
+	{
+		local val = ::QoLCollection.getSetting("MoraleBarsCurvature");
+		if (val == null)
+			return 0.15;
+		return ::Math.maxf(0.0, ::Math.minf(1.5, val.tofloat()));
 	}
 
 	function getNineLivesIcon( _actor )
@@ -475,7 +495,7 @@
 		return icons;
 	}
 
-	function computeActorGeometry( _actor, _camera, _camPos, _uiScale, _turnOrder, _turnFontScale = 0.8, _isTravelling = false )
+	function computeActorGeometry( _actor, _camera, _camPos, _uiScale, _turnOrder, _turnFontScale = 0.8, _offsetY = 6.0, _isTravelling = false )
 	{
 		local tile = _actor.getTile();
 		local worldPos = tile.Pos;
@@ -508,8 +528,8 @@
 		}
 
 		local anchorX = (worldPos.X - _camPos.X) * f;
-		local anchorY = (_camPos.Y - (worldPos.Y + this.BodyCenterOffsetY)) * f;
-		local boxSize = ::Math.maxf(42.0, ::Math.minf(200.0, this.ArcBoxWorld * f));
+		local anchorY = (_camPos.Y - (worldPos.Y + _offsetY)) * f;
+		local boxSize = ::Math.maxf(44.0, ::Math.minf(220.0, this.ArcBoxWorld * f));
 
 		return {
 			x = anchorX,
@@ -540,6 +560,9 @@
 			local uiScale = ::Settings.getVideoMode().UIScale;
 			local opacity = this.getOpacity();
 			local arcCapacity = this.getArcCapacity();
+			local offsetX = this.getOffsetX();
+			local offsetY = this.getOffsetY();
+			local curvature = this.getCurvature();
 			local showTurnOrder = ::QoLCollection.getSetting("ShowTurnOrderAboveMoraleBars") == true;
 			local turnFontScale = this.getTurnOrderScale();
 
@@ -552,8 +575,8 @@
 				local nav = ::Tactical.getNavigator();
 				local entries = [];
 				local actors = [];
-				local contentKey = format("%.2f|%i|%i|%.2f", opacity, arcCapacity, showTurnOrder ? 1 : 0, turnFontScale);
-				local posKey = format("%f,%f,%f,%i,%f,%.2f", camPos.X, camPos.Y, camera.Zoom, camera.Level, uiScale, turnFontScale);
+				local contentKey = format("%.2f|%i|%.1f|%.1f|%.2f|%i|%.2f", opacity, arcCapacity, offsetX, offsetY, curvature, showTurnOrder ? 1 : 0, turnFontScale);
+				local posKey = format("%f,%f,%f,%i,%f,%.2f,%.1f", camPos.X, camPos.Y, camera.Zoom, camera.Level, uiScale, turnFontScale, offsetY);
 
 				foreach (actor in ::Tactical.Entities.getAllInstancesAsArray())
 				{
@@ -602,28 +625,49 @@
 						hpLethal = p.hpLethal;
 					}
 
-					local geom = this.computeActorGeometry(actor, camera, camPos, uiScale, turnOrder, turnFontScale, isTravelling);
+					local facingRight = isAllied;
+					local worldPos = tile.Pos;
+					if (isTravelling)
+					{
+						local actorPos = actor.getPos();
+						if (actorPos != null)
+							worldPos = actorPos;
+					}
 
 					local hDmgInt = ::Math.round(headDmgAbs * 10.0);
 					local bDmgInt = ::Math.round(bodyDmgAbs * 10.0);
 					local hpDmgInt = ::Math.round(hpDmgAbs * 10.0);
 
+					local actorRef = (actor instanceof ::WeakTableRef) ? actor : ::WeakTableRef(actor);
 					actors.push({
-						actor = ::WeakTableRef(actor),
+						actor = actorRef,
 						id = id,
-						turnOrder = turnOrder
+						turnOrder = turnOrder,
+						lastTileID = tile.ID,
+						lastFacing = facingRight,
+						lastWx = worldPos.X,
+						lastWy = worldPos.Y,
+						lastLevel = tile.Level
 					});
 
 					entries.push({
 						id = id,
-						x = geom.x,
-						y = geom.y,
-						size = geom.size,
-						turnFontPx = geom.turnFontPx,
-						facingRight = geom.facingRight,
+						wx = worldPos.X,
+						wy = worldPos.Y,
+						tileLevel = tile.Level,
+						camX = camPos.X,
+						camY = camPos.Y,
+						zoom = camera.Zoom,
+						camLevel = camera.Level,
+						uiScale = uiScale,
+						offsetY = offsetY,
+						turnFontScale = turnFontScale,
+						facingRight = facingRight,
 						isAllied = isAllied,
 						hp = hp,
 						capacity = arcCapacity,
+						offsetX = offsetX,
+						curvature = curvature,
 						headArmor = headArmor,
 						bodyArmor = bodyArmor,
 						hadHeadArmor = hadHeadArmor,
@@ -642,7 +686,7 @@
 						opacity = opacity
 					});
 
-					contentKey += "|" + id + ":" + (geom.facingRight ? "R" : "L")
+					contentKey += "|" + id + ":" + (facingRight ? "R" : "L")
 						+ ":" + hp + ":" + headArmor + (hadHeadArmor ? "H" : "") + ":" + bodyArmor + (hadBodyArmor ? "B" : "")
 						+ ":" + hDmgInt + ":" + bDmgInt + ":" + hpDmgInt + ":" + (hpLethal ? "K" : "")
 						+ ":" + (dr.head ? "1" : "0") + (dr.body ? "1" : "0") + (dr.hp ? "1" : "0")
@@ -653,9 +697,9 @@
 						contentKey += "," + ic;
 
 					if (isTravelling)
-						posKey += "|" + id + ":T" + ::Math.round(geom.x) + "," + ::Math.round(geom.y);
+						posKey += "|" + id + ":T" + ::Math.round(worldPos.X) + "," + ::Math.round(worldPos.Y);
 					else
-						posKey += "|" + id + ":" + tile.ID + ":" + (geom.facingRight ? "R" : "L");
+						posKey += "|" + id + ":" + tile.ID + ":" + (facingRight ? "R" : "L");
 				}
 
 				s.TrackedActors = actors;
@@ -683,67 +727,116 @@
 				if (posKey != s.LastPositionKey)
 				{
 					s.LastPositionKey = posKey;
-					local positions = [];
-					foreach (e in entries)
-					{
-						positions.push({
-							id = e.id,
-							x = e.x,
-							y = e.y,
-							size = e.size,
-							turnFontPx = e.turnFontPx,
-							facingRight = e.facingRight
-						});
-					}
-					this.callJS("QoL_updateMoraleBarPositions", positions);
+					this.callJS("QoL_updateMoraleBarCamera", {
+						camX = camPos.X,
+						camY = camPos.Y,
+						zoom = camera.Zoom,
+						level = camera.Level,
+						uiScale = uiScale,
+						offsetY = offsetY,
+						turnFontScale = turnFontScale,
+						moved = null
+					});
 				}
 				return;
 			}
 
 			// Lightweight camera pan/zoom position update between full recomputes
-			if (s.HasEntries && s.TrackedActors.len() > 0)
-			{
-				local posKey = format("%f,%f,%f,%i,%f,%.2f", camPos.X, camPos.Y, camera.Zoom, camera.Level, uiScale, turnFontScale);
-				local valid = [];
-				local nav = ::Tactical.getNavigator();
-
-				foreach (item in s.TrackedActors)
-				{
-					if (item.actor == null || item.actor.isNull())
-						continue;
-					local a = item.actor.get();
-					if (a == null || !a.isAlive() || !a.isPlacedOnMap() || a.isHiddenToPlayer())
-						continue;
-					local tile = a.getTile();
-					if (tile == null)
-						continue;
-
-					local isTravelling = nav.isTravelling(a);
-					local geom = this.computeActorGeometry(a, camera, camPos, uiScale, item.turnOrder, turnFontScale, isTravelling);
-					valid.push({
-						id = a.getID(),
-						x = geom.x,
-						y = geom.y,
-						size = geom.size,
-						turnFontPx = geom.turnFontPx,
-						facingRight = geom.facingRight
-					});
-					if (isTravelling)
-						posKey += "|" + item.id + ":T" + ::Math.round(geom.x) + "," + ::Math.round(geom.y);
-					else
-						posKey += "|" + item.id + ":" + tile.ID + ":" + (geom.facingRight ? "R" : "L");
-				}
-
-				if (posKey != s.LastPositionKey)
-				{
-					s.LastPositionKey = posKey;
-					this.callJS("QoL_updateMoraleBarPositions", valid);
-				}
-			}
+			this.syncPositionsNow();
 		}
 		catch (err)
 		{
 			::logError("QoLCollection MoraleBars error: " + err);
+		}
+	}
+
+	// Ultra-lightweight camera/position sync called immediately after camera drag, zoom,
+	// scrolling (onUpdate), and pre-render (onRender) so bars stay locked to characters.
+	function syncPositionsNow()
+	{
+		if (this.__State == null)
+			return;
+		local s = this.__State;
+		if (!s.HasEntries || s.TrackedActors.len() == 0)
+			return;
+		if (!this.canDisplay())
+			return;
+
+		try
+		{
+			local camera = ::Tactical.getCamera();
+			local camPos = camera.getPos();
+			local uiScale = ::Settings.getVideoMode().UIScale;
+			local offsetY = this.getOffsetY();
+			local turnFontScale = this.getTurnOrderScale();
+			local nav = ::Tactical.getNavigator();
+
+			local posKey = format("%f,%f,%f,%i,%f,%.2f,%.1f", camPos.X, camPos.Y, camera.Zoom, camera.Level, uiScale, turnFontScale, offsetY);
+			local moved = null;
+
+			foreach (item in s.TrackedActors)
+			{
+				if (item.actor == null || item.actor.isNull())
+					continue;
+				local a = item.actor.get();
+				if (a == null || !a.isAlive() || !a.isPlacedOnMap() || a.isHiddenToPlayer())
+					continue;
+				local tile = a.getTile();
+				if (tile == null)
+					continue;
+
+				local isTravelling = nav.isTravelling(a);
+				local facingRight = a.isAlliedWithPlayer();
+				local worldPos = tile.Pos;
+				if (isTravelling)
+				{
+					local actorPos = a.getPos();
+					if (actorPos != null)
+						worldPos = actorPos;
+				}
+
+				if (isTravelling || tile.ID != item.lastTileID || facingRight != item.lastFacing || worldPos.X != item.lastWx || worldPos.Y != item.lastWy || tile.Level != item.lastLevel)
+				{
+					item.lastTileID = tile.ID;
+					item.lastFacing = facingRight;
+					item.lastWx = worldPos.X;
+					item.lastWy = worldPos.Y;
+					item.lastLevel = tile.Level;
+					if (moved == null)
+						moved = [];
+					moved.push({
+						id = item.id,
+						wx = worldPos.X,
+						wy = worldPos.Y,
+						tileLevel = tile.Level,
+						facingRight = facingRight
+					});
+				}
+
+				if (isTravelling)
+					posKey += "|" + item.id + ":T" + ::Math.round(worldPos.X) + "," + ::Math.round(worldPos.Y);
+				else
+					posKey += "|" + item.id + ":" + tile.ID + ":" + (facingRight ? "R" : "L");
+			}
+
+			if (posKey != s.LastPositionKey)
+			{
+				s.LastPositionKey = posKey;
+				this.callJS("QoL_updateMoraleBarCamera", {
+					camX = camPos.X,
+					camY = camPos.Y,
+					zoom = camera.Zoom,
+					level = camera.Level,
+					uiScale = uiScale,
+					offsetY = offsetY,
+					turnFontScale = turnFontScale,
+					moved = moved
+				});
+			}
+		}
+		catch (err)
+		{
+			::logError("QoLCollection MoraleBars sync error: " + err);
 		}
 	}
 };

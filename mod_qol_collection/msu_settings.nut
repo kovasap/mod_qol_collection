@@ -58,7 +58,7 @@ page.addBooleanSetting(
 	"ShowOverlayHealthDmgPct",
 	::QoLCollection.Defaults.ShowOverlayHealthDmgPct,
 	"Show Health Damage Preview",
-	"Highlight in solid yellow the portion of each targetable enemy's curved health arc (and overflow dots) that the attack would remove."
+	"Highlight in solid yellow the portion of each targetable enemy's curved health arc that the attack would remove."
 ).addAfterChangeCallback(onSettingChanged);
 
 page.addRangeSetting(
@@ -88,7 +88,7 @@ page.addBooleanSetting(
 	"EnableMoraleBarsOverlay",
 	::QoLCollection.Defaults.EnableMoraleBarsOverlay,
 	"Curved Health & Armor Bars Around Characters",
-	"Display curved parenthesis-style armor (front: head top, body bottom) and health (back) arcs around each character, with overflow dots, injury icons, Nine Lives indicator, and damage-reduction glow."
+	"Display curved health (inner) and armor (outer: head top, body bottom) arcs behind each character, with layered backing bars for pools above capacity, injury icons, Nine Lives indicator, and damage-reduction glow."
 ).addAfterChangeCallback(onSettingChanged);
 
 page.addRangeSetting(
@@ -97,8 +97,38 @@ page.addRangeSetting(
 	60,
 	240,
 	10,
-	"Arc Capacity (HP / Armor per Bar & Dot)",
-	"Amount of health or armor represented by one full curved bar and each inner overflow dot (default 120)."
+	"Arc Capacity (HP / Armor per Bar)",
+	"Amount of health or armor represented by one full curved bar layer (default 120). Pools above this show a deeper-colored backing bar underneath."
+).addAfterChangeCallback(onSettingChanged);
+
+page.addRangeSetting(
+	"MoraleBarsOffsetX",
+	::QoLCollection.Defaults.MoraleBarsOffsetX,
+	14,
+	70,
+	2,
+	"Bar Horizontal Offset",
+	"Horizontal distance from the character center to the curved health/armor bars (default 50)."
+).addAfterChangeCallback(onSettingChanged);
+
+page.addRangeSetting(
+	"MoraleBarsOffsetY",
+	::QoLCollection.Defaults.MoraleBarsOffsetY,
+	-10,
+	60,
+	2,
+	"Bar Vertical Offset",
+	"Vertical position of the curved health/armor bars relative to the character (lower moves bars down, default 6)."
+).addAfterChangeCallback(onSettingChanged);
+
+page.addRangeSetting(
+	"MoraleBarsCurvature",
+	::QoLCollection.Defaults.MoraleBarsCurvature,
+	0.0,
+	1.5,
+	0.05,
+	"Bar Curvature",
+	"Curvature of the health and armor arcs (0.0 = straight vertical bars, 0.15 = subtle default curve, 1.5 = deep curve)."
 ).addAfterChangeCallback(onSettingChanged);
 
 page.addRangeSetting(
@@ -108,7 +138,7 @@ page.addRangeSetting(
 	1.0,
 	0.05,
 	"Curved Bars & Turn Numbers Opacity",
-	"Transparency of the curved health/armor arcs, overflow dots, injury icons, Nine Lives icon, and turn order numbers (0.95 = 95% default, 1.0 = fully opaque)."
+	"Transparency of the curved health/armor arcs, injury icons, Nine Lives icon, and turn order numbers (0.7 = 70% default, 1.0 = fully opaque)."
 ).addAfterChangeCallback(onSettingChanged);
 
 page.addBooleanSetting(

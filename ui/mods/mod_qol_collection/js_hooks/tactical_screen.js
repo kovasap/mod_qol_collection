@@ -233,6 +233,12 @@ TacticalScreen.prototype.QoL_updateMoraleBarPositions = function( _positions )
 		this.mQoL_MoraleBars.updatePositions(_positions);
 };
 
+TacticalScreen.prototype.QoL_updateMoraleBarCamera = function( _cam )
+{
+	if (this.mQoL_MoraleBars !== null)
+		this.mQoL_MoraleBars.updateCamera(_cam);
+};
+
 TacticalScreen.prototype.QoL_clearMoraleBars = function()
 {
 	if (this.mQoL_MoraleBars !== null)

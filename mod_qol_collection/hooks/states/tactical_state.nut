@@ -63,6 +63,7 @@
 	{
 		::QoLCollection.EndedTurnTint.diagHook("tactical_state.onUpdate");
 		__original();
+		::QoLCollection.MoraleBars.syncPositionsNow();
 		::QoLCollection.EndedTurnTint.ensureAllTinted(false, "tactical_state.onUpdate");
 	}}.onUpdate;
 
@@ -83,6 +84,7 @@
 				}
 			}
 		}
+		::QoLCollection.MoraleBars.syncPositionsNow();
 		::QoLCollection.EndedTurnTint.ensureAllTinted(false, "tactical_state.onRender");
 		__original();
 	}}.onRender;
@@ -119,7 +121,13 @@
 		{
 			return true;
 		}
-		return __original(_mouse);
+		local ret = __original(_mouse);
+		// Immediately sync curved bars after mouse-drag panning (ID 6) or wheel zoom (ID 7)
+		if (_mouse.getID() == 6 || _mouse.getID() == 7)
+		{
+			::QoLCollection.MoraleBars.syncPositionsNow();
+		}
+		return ret;
 	}}.onMouseInput;
 
 	q.setActionStateByMouseEvent = @(__original) { function setActionStateByMouseEvent( _mouseEvent )

@@ -715,8 +715,7 @@
 	pointer-events: none !important;
 }
 
-.qol-morale-bars-overlay .qol-mb-svg-host,
-.qol-morale-bars-overlay .qol-mb-labels-layer
+.qol-morale-bars-overlay .qol-mb-svg-host
 {
 	position: absolute;
 	top: 0;
@@ -740,26 +739,6 @@
 	display: block;
 	border-radius: 50%;
 	pointer-events: none !important;
-}
-
-/* Compact plain remaining-value number (red for HP <= 20, grey for armor <= 20 or "-") */
-.qol-morale-bars-overlay .qol-mb-low-hp-num
-{
-	font-family: Arial, Helvetica, sans-serif;
-	font-weight: 700;
-	text-align: center;
-	white-space: nowrap;
-	text-shadow: none;
-	pointer-events: none !important;
-}
-
-/* Yellow glow on low-value numbers when damage reduction is active on that bar */
-.qol-morale-bars-overlay .qol-mb-low-hp-num.qol-mb-dr-num-glow
-{
-	text-shadow:
-		0 0 3px #fff380,
-		0 0 6px #ffd83a,
-		0 0 9px rgba(255, 204, 34, 0.85);
 }
 
 .qol-morale-bars-overlay .qol-mb-dmg-blinking
