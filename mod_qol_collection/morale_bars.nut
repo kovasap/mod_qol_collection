@@ -1,27 +1,24 @@
-// Compact backgroundless square health & armor bar overlay above each character's morale flag.
-// For every visible living character on the tactical map (player, ally, and enemy):
-//   - Anchored directly above the character's morale flag (bottom-left for allies facing right,
-//     bottom-right for enemies facing left), scaled to match the morale flag width.
-//   - Stacked rectangles forming an exact square with zero background:
-//       Top:    Head armor bar
-//       Middle: Body armor bar
-//       Bottom: Health bar
-//   - Configurable opacity (default 30%).
-//   - Displays blinking damage preview segments directly on the armor and health bars
-//     showing how much armor/health an attack would remove.
-//   - Displays active temporary/semi injury icon(s) right next to the health bar, on the side
-//     away from where the character is facing.
-//   - Triggers a subtle animated bleeding drip effect on the health bar when bleeding.
-//   - Optional toggleable Turn Order Number directly above the bars matching the font,
-//     size, scaling, and colors of the Turn Order Numbers mod.
+// Curved parenthesis-style health & armor arcs flanking every visible living character:
+//   - Front parenthesis (direction the character is facing): Head Armor (top half), small gap,
+//     Body Armor (bottom half).
+//   - Back parenthesis (behind the character): Health bar, with an active Nine Lives icon at its
+//     base (until triggered) and temporary injury/bleeding icons stacked on the inside between the
+//     arc and the character.
+//   - Fixed-capacity tracking (default 120 per full arc, configurable): values above 120 display
+//     inner dots along the inside of the curve (each worth 120); losing 120 removes a dot and
+//     wraps the outer arc back to full.
+//   - Low values (<= 20) render as plain compact numbers (red for HP, grey for armor), and
+//     broken armor (0 after starting with armor) renders as a plain grey "-".
+//   - Active damage-reduction abilities or passives (e.g. Indomitable, One with the Shield,
+//     Nimble, Battle Forged, Poise, Bone Platings, etc.) add a yellow glowing outline to the
+//     affected bar(s).
 ::QoLCollection.MoraleBars <- {
 	__RecomputeInterval = 0.10,
 	__State = null,
 
-	// World-unit geometry matching the vanilla morale flag position & width at Zoom = 1
-	FlagOffsetX = 31.0,		// Horizontal distance from tile center to center of morale flag
-	FlagTopOffsetY = 19.0,	// World units above tile center where the top of the morale flag sits
-	FlagWidthWorld = 30.0,	// Width of the morale flag in world units (square side length = W)
+	// World-unit geometry centered on the character torso at Zoom = 1
+	BodyCenterOffsetY = 34.0,	// World units above tile center to torso center
+	ArcBoxWorld = 92.0,			// Square SVG viewBox size in world units (arcs sit ~37 units from center)
 	TurnNumberGlyphH = 93.5,	// Exact glyph height in Turn Order Numbers sprite sheet
 
 	function reset()
@@ -33,8 +30,22 @@
 			LastPositionKey = null,
 			TrackedActors = [],
 			DamagePreviews = {},
-			HasEntries = false
+			LastPreviewSig = "",
+			HadHeadArmor = {},
+			HadBodyArmor = {},
+			HasEntries = false,
+			LoggedInit = false
 		};
+	}
+
+	function onRequestSync()
+	{
+		if (this.__State == null)
+			this.reset();
+		this.__State.LastContentKey = null;
+		this.__State.LastPositionKey = null;
+		this.__State.IsDirty = true;
+		this.__State.LastComputeTime = -1.0;
 	}
 
 	function markDirty( _force = false )
@@ -52,7 +63,26 @@
 		if (this.__State == null)
 			this.reset();
 
-		this.__State.DamagePreviews = _previewMap != null ? _previewMap : {};
+		local nextMap = _previewMap != null ? _previewMap : {};
+		local sig = "";
+		if (nextMap.len() > 0)
+		{
+			local keys = [];
+			foreach (id, _p in nextMap)
+				keys.push(id);
+			keys.sort();
+			foreach (id in keys)
+			{
+				local p = nextMap[id];
+				sig += "|" + id + ":" + ::Math.round(p.headDmgAbs * 10.0) + ":" + ::Math.round(p.bodyDmgAbs * 10.0) + ":" + ::Math.round(p.hpDmgAbs * 10.0) + (p.hpLethal ? "K" : "");
+			}
+		}
+
+		if (sig == this.__State.LastPreviewSig)
+			return;
+
+		this.__State.LastPreviewSig = sig;
+		this.__State.DamagePreviews = nextMap;
 		this.__State.IsDirty = true;
 		this.__State.LastComputeTime = -1.0;
 	}
@@ -90,7 +120,14 @@
 	function canDisplay()
 	{
 		if (::QoLCollection.getSetting("EnableMoraleBarsOverlay") != true)
+		{
+			if (this.__State != null && !this.__State.LoggedInit && ::Tactical.isActive())
+			{
+				this.__State.LoggedInit = true;
+				::logInfo("QoLCollection MoraleBars disabled via EnableMoraleBarsOverlay setting.");
+			}
 			return false;
+		}
 
 		if (!::Tactical.isActive() || !("State" in ::Tactical) || ::Tactical.State == null)
 			return false;
@@ -99,10 +136,10 @@
 		if (state.isBattleEnded() || state.isInCharacterScreen() || state.isInLoadingScreen())
 			return false;
 
-		if (state.m.MenuStack != null && state.m.MenuStack.hasBacksteps())
+		if (state.m.TacticalMenuScreen != null && state.m.TacticalMenuScreen.isVisible())
 			return false;
 
-		if (state.m.TacticalScreen == null || !state.m.TacticalScreen.isVisible())
+		if (state.m.TacticalScreen == null || state.m.TacticalScreen.m.JSHandle == null)
 			return false;
 
 		return true;
@@ -112,8 +149,233 @@
 	{
 		local val = ::QoLCollection.getSetting("MoraleBarsOpacity");
 		if (val == null)
-			return 0.30;
+			return 0.95;
 		return ::Math.maxf(0.05, ::Math.minf(1.0, val.tofloat()));
+	}
+
+	function getTurnOrderScale()
+	{
+		local val = ::QoLCollection.getSetting("MoraleBarsTurnOrderScale");
+		if (val == null)
+			return 0.8;
+		return ::Math.maxf(0.4, ::Math.minf(1.8, val.tofloat()));
+	}
+
+	function getArcCapacity()
+	{
+		local val = ::QoLCollection.getSetting("MoraleBarsArcCapacity");
+		if (val == null)
+			return 120;
+		return ::Math.clamp(::Math.round(val.tofloat()), 60, 240);
+	}
+
+	function getNineLivesIcon( _actor )
+	{
+		local skills = _actor.getSkills();
+		if (skills == null)
+			return "";
+
+		local nl = skills.getSkillByID("perk.nine_lives");
+		if (nl == null || nl.isGarbage())
+			return "";
+
+		local spent = false;
+		if ("isSpent" in nl)
+			spent = nl.isSpent();
+		else if ("m" in nl && "IsSpent" in nl.m)
+			spent = nl.m.IsSpent;
+
+		if (spent)
+			return "";
+
+		local icon = nl.getIcon();
+		if (icon == null || icon == "")
+			icon = "ui/perks/perk_07.png";
+		return icon;
+	}
+
+	function detectDamageReduction( _actor )
+	{
+		local res = {
+			head = false,
+			body = false,
+			hp = false
+		};
+
+		local props = _actor.getCurrentProperties();
+		if (props != null)
+		{
+			if (props.DamageReceivedTotalMult < 0.99)
+			{
+				res.head = true;
+				res.body = true;
+				res.hp = true;
+			}
+			if (props.DamageReceivedArmorMult < 0.99)
+			{
+				res.head = true;
+				res.body = true;
+			}
+			if (props.DamageReceivedRegularMult < 0.99 || props.DamageReceivedDirectMult < 0.99)
+			{
+				res.hp = true;
+			}
+		}
+
+		local skills = _actor.getSkills();
+		if (skills == null)
+			return res;
+
+		// Full damage reduction actives / effects
+		local fullEffectIDs = [
+			"effects.indomitable",
+			"effects.rf_bone_platings",
+			"effects.bone_platings",
+			"effects.rf_whimpering_veil",
+			"effects.berserker_rage",
+			"effects.orc_berserker_potion",
+			"effects.rachegeist_potion",
+			"effects.possessed_undead",
+			"effects.rf_legatus_command"
+		];
+		foreach (eid in fullEffectIDs)
+		{
+			local eff = skills.getSkillByID(eid);
+			if (eff != null && !eff.isGarbage() && !eff.isHidden())
+			{
+				res.head = true;
+				res.body = true;
+				res.hp = true;
+				break;
+			}
+		}
+
+		// Conditional full DR perks (Hardened / Reforged)
+		if (!res.head || !res.body || !res.hp)
+		{
+			local zweikampf = skills.getSkillByID("perk.hd_zweikampf");
+			if (zweikampf != null && !zweikampf.isGarbage() && !zweikampf.isHidden())
+			{
+				res.head = true;
+				res.body = true;
+				res.hp = true;
+			}
+
+			local anchor = skills.getSkillByID("perk.hd_anchor");
+			if (anchor != null && !anchor.isGarbage() && !anchor.isHidden())
+			{
+				res.head = true;
+				res.body = true;
+				res.hp = true;
+			}
+
+			local feralRage = skills.getSkillByID("perk.rf_feral_rage");
+			if (feralRage != null && !feralRage.isGarbage() && "m" in feralRage && "RageStacks" in feralRage.m && feralRage.m.RageStacks > 0)
+			{
+				res.head = true;
+				res.body = true;
+				res.hp = true;
+			}
+		}
+
+		// Armor DR perks (Battle Forged)
+		if (!res.head || !res.body)
+		{
+			local bf = skills.getSkillByID("perk.battle_forged");
+			if (bf != null && !bf.isGarbage() && !bf.isHidden())
+			{
+				res.head = true;
+				res.body = true;
+			}
+		}
+
+		// Nimble (Vanilla: HP DR; Reforged: HP and/or Armor DR)
+		local nimble = skills.getSkillByID("perk.nimble");
+		if (nimble != null && !nimble.isGarbage() && !nimble.isHidden())
+		{
+			if ("getHitpointsDamage" in nimble)
+			{
+				if (nimble.getHitpointsDamage() < 0.995)
+					res.hp = true;
+				if ("getArmorDamage" in nimble && nimble.getArmorDamage() < 0.995)
+				{
+					res.head = true;
+					res.body = true;
+				}
+			}
+			else
+			{
+				res.hp = true;
+			}
+		}
+
+		// Reforged Poise (HP and/or Armor DR)
+		local poise = skills.getSkillByID("perk.rf_poise");
+		if (poise != null && !poise.isGarbage() && !poise.isHidden())
+		{
+			if ("getHitpointsDamage" in poise && poise.getHitpointsDamage() < 0.995)
+				res.hp = true;
+			if ("getArmorDamage" in poise && poise.getArmorDamage() < 0.995)
+			{
+				res.head = true;
+				res.body = true;
+			}
+		}
+
+		// Health DR passives (Hardened One with the Shield, Brace for Impact; Reforged Man of Steel, Soul Link)
+		if (!res.hp)
+		{
+			local owts = skills.getSkillByID("perk.hd_one_with_the_shield");
+			if (owts != null && !owts.isGarbage())
+			{
+				local active = ("isEnabled" in owts) ? owts.isEnabled() : !owts.isHidden();
+				if (active)
+					res.hp = true;
+			}
+		}
+
+		if (!res.hp)
+		{
+			local brace = skills.getSkillByID("perk.hd_brace_for_impact");
+			if (brace != null && !brace.isGarbage() && !brace.isHidden())
+				res.hp = true;
+		}
+
+		if (!res.hp)
+		{
+			local mos = skills.getSkillByID("perk.rf_man_of_steel");
+			if (mos != null && !mos.isGarbage() && !mos.isHidden())
+				res.hp = true;
+		}
+
+		if (!res.hp)
+		{
+			local soulLink = skills.getSkillByID("perk.rf_soul_link");
+			if (soulLink != null && !soulLink.isGarbage() && ("hasLink" in soulLink) && soulLink.hasLink())
+				res.hp = true;
+		}
+
+		// Body armor upgrades that reduce HP damage (e.g. Additional Fur Padding)
+		if (!res.hp)
+		{
+			local items = _actor.getItems();
+			if (items != null)
+			{
+				local bodyItem = items.getItemAtSlot(::Const.ItemSlot.Body);
+				if (bodyItem != null && ("getUpgrade" in bodyItem))
+				{
+					local upg = bodyItem.getUpgrade();
+					if (upg != null && ("getID" in upg))
+					{
+						local uid = upg.getID();
+						if (uid != null && uid.tolower().find("fur_padding") != null)
+							res.hp = true;
+					}
+				}
+			}
+		}
+
+		return res;
 	}
 
 	function buildTurnOrderMap()
@@ -140,7 +402,7 @@
 		return map;
 	}
 
-	function collectInjuryIcons( _actor )
+	function collectSideIcons( _actor )
 	{
 		local icons = [];
 		local seen = {};
@@ -148,6 +410,7 @@
 		if (skills == null)
 			return icons;
 
+		// 1. Active combat injuries (temporary & semi injuries)
 		local filter = ::Const.SkillType.TemporaryInjury | ::Const.SkillType.SemiInjury;
 		local list = skills.query(filter, false, true);
 		foreach (sk in list)
@@ -169,32 +432,50 @@
 			icons.push(icon);
 		}
 
+		// 2. Active bleeding effect(s)
+		local bleed = skills.getSkillByID("effects.bleeding");
+		if (bleed != null && !bleed.isGarbage() && !bleed.isHidden())
+		{
+			local bIcon = bleed.getIcon();
+			if (bIcon == null || bIcon == "")
+				bIcon = bleed.getIconColored();
+			if (bIcon == null || bIcon == "")
+				bIcon = "skills/status_effect_01.png";
+			if (!(bIcon in seen))
+			{
+				seen[bIcon] <- true;
+				icons.push(bIcon);
+			}
+		}
+		else
+		{
+			local effects = skills.query(::Const.SkillType.StatusEffect, false, true);
+			foreach (eff in effects)
+			{
+				if (eff == null || eff.isGarbage() || eff.isHidden())
+					continue;
+				local sid = eff.getID();
+				if (sid != null && sid.find("effects.") == 0 && sid.tolower().find("bleed") != null)
+				{
+					local bIcon = eff.getIcon();
+					if (bIcon == null || bIcon == "")
+						bIcon = eff.getIconColored();
+					if (bIcon == null || bIcon == "")
+						bIcon = "skills/status_effect_01.png";
+					if (!(bIcon in seen))
+					{
+						seen[bIcon] <- true;
+						icons.push(bIcon);
+					}
+					break;
+				}
+			}
+		}
+
 		return icons;
 	}
 
-	function isActorBleeding( _actor )
-	{
-		local skills = _actor.getSkills();
-		if (skills == null)
-			return false;
-
-		if (skills.hasSkill("effects.bleeding"))
-			return true;
-
-		local effects = skills.query(::Const.SkillType.StatusEffect, false, true);
-		foreach (eff in effects)
-		{
-			if (eff == null || eff.isGarbage() || eff.isHidden())
-				continue;
-			local sid = eff.getID();
-			if (sid != null && sid.find("effects.") == 0 && sid.tolower().find("bleed") != null)
-				return true;
-		}
-
-		return false;
-	}
-
-	function computeActorGeometry( _actor, _camera, _camPos, _uiScale, _turnOrder, _isTravelling = false )
+	function computeActorGeometry( _actor, _camera, _camPos, _uiScale, _turnOrder, _turnFontScale = 0.8, _isTravelling = false )
 	{
 		local tile = _actor.getTile();
 		local worldPos = tile.Pos;
@@ -207,35 +488,33 @@
 		local f = 1.0 / (_camera.Zoom * _uiScale);
 		local facingRight = _actor.isAlliedWithPlayer();
 
-		// Turn Order Numbers mod font size: 93.5 * max(0.25, 0.40 - 0.01 * turnOrder) world px
+		// Turn Order Numbers mod font size scaled by configurable MoraleBarsTurnOrderScale (default 0.8)
 		local turnScale = _turnOrder > 0 ? ::Math.maxf(0.25, 0.40 - 0.01 * _turnOrder) : 0.30;
-		local turnFontPx = ::Math.maxf(12.0, ::Math.minf(64.0, this.TurnNumberGlyphH * turnScale * f));
+		local turnFontPx = ::Math.maxf(9.0, ::Math.minf(72.0, this.TurnNumberGlyphH * turnScale * _turnFontScale * f));
 
 		if (tile.Level > _camera.Level)
 		{
 			local levelDrop = (tile.Level - _camera.Level) * 40.0;
-			local markerRadius = 20.0 / _uiScale;
 			local cx = (worldPos.X - _camPos.X) * f;
 			local cy = (_camPos.Y - worldPos.Y + levelDrop) * f;
-			local elevatedSize = ::Math.maxf(15.0, ::Math.minf(52.0, 20.0 / _uiScale));
+			local elevatedSize = ::Math.maxf(44.0, ::Math.minf(120.0, 56.0 / _uiScale));
 			return {
-				x = cx + (facingRight ? -markerRadius : markerRadius),
-				y = cy - markerRadius * 0.25,
+				x = cx,
+				y = cy,
 				size = elevatedSize,
-				turnFontPx = ::Math.maxf(12.0, ::Math.minf(40.0, 22.0 / _uiScale)),
+				turnFontPx = ::Math.maxf(9.0, ::Math.minf(48.0, 22.0 * _turnFontScale / _uiScale)),
 				facingRight = facingRight
 			};
 		}
 
-		local offsetX = facingRight ? -this.FlagOffsetX : this.FlagOffsetX;
-		local anchorX = (worldPos.X + offsetX - _camPos.X) * f;
-		local anchorY = (_camPos.Y - worldPos.Y - this.FlagTopOffsetY) * f;
-		local sqSize = ::Math.maxf(15.0, ::Math.minf(72.0, this.FlagWidthWorld * f));
+		local anchorX = (worldPos.X - _camPos.X) * f;
+		local anchorY = (_camPos.Y - (worldPos.Y + this.BodyCenterOffsetY)) * f;
+		local boxSize = ::Math.maxf(42.0, ::Math.minf(200.0, this.ArcBoxWorld * f));
 
 		return {
 			x = anchorX,
 			y = anchorY,
-			size = sqSize,
+			size = boxSize,
 			turnFontPx = turnFontPx,
 			facingRight = facingRight
 		};
@@ -260,7 +539,9 @@
 			local camPos = camera.getPos();
 			local uiScale = ::Settings.getVideoMode().UIScale;
 			local opacity = this.getOpacity();
+			local arcCapacity = this.getArcCapacity();
 			local showTurnOrder = ::QoLCollection.getSetting("ShowTurnOrderAboveMoraleBars") == true;
+			local turnFontScale = this.getTurnOrderScale();
 
 			if (s.IsDirty && (now - s.LastComputeTime >= this.__RecomputeInterval || s.LastContentKey == null))
 			{
@@ -271,8 +552,8 @@
 				local nav = ::Tactical.getNavigator();
 				local entries = [];
 				local actors = [];
-				local contentKey = format("%.2f|%i", opacity, showTurnOrder ? 1 : 0);
-				local posKey = format("%f,%f,%f,%i,%f", camPos.X, camPos.Y, camera.Zoom, camera.Level, uiScale);
+				local contentKey = format("%.2f|%i|%i|%.2f", opacity, arcCapacity, showTurnOrder ? 1 : 0, turnFontScale);
+				local posKey = format("%f,%f,%f,%i,%f,%.2f", camPos.X, camPos.Y, camera.Zoom, camera.Level, uiScale, turnFontScale);
 
 				foreach (actor in ::Tactical.Entities.getAllInstancesAsArray())
 				{
@@ -285,44 +566,47 @@
 
 					local isTravelling = nav.isTravelling(actor);
 					local id = actor.getID();
-					local hpPct = ::Math.maxf(0.0, ::Math.minf(1.0, actor.getHitpointsPct()));
+					local hp = ::Math.max(0, ::Math.round(actor.getHitpoints()));
 
-					local headCur = actor.getArmor(::Const.BodyPart.Head);
-					local headMax = actor.getArmorMax(::Const.BodyPart.Head);
-					local headPct = headMax > 0 ? ::Math.maxf(0.0, ::Math.minf(1.0, headCur.tofloat() / headMax.tofloat())) : 0.0;
+					local headArmor = ::Math.max(0, ::Math.round(actor.getArmor(::Const.BodyPart.Head)));
+					local bodyArmor = ::Math.max(0, ::Math.round(actor.getArmor(::Const.BodyPart.Body)));
+					local headArmorMax = ::Math.max(0, ::Math.round(actor.getArmorMax(::Const.BodyPart.Head)));
+					local bodyArmorMax = ::Math.max(0, ::Math.round(actor.getArmorMax(::Const.BodyPart.Body)));
 
-					local bodyCur = actor.getArmor(::Const.BodyPart.Body);
-					local bodyMax = actor.getArmorMax(::Const.BodyPart.Body);
-					local bodyPct = bodyMax > 0 ? ::Math.maxf(0.0, ::Math.minf(1.0, bodyCur.tofloat() / bodyMax.tofloat())) : 0.0;
+					if (headArmor > 0 || headArmorMax > 0)
+						s.HadHeadArmor[id] <- true;
+					if (bodyArmor > 0 || bodyArmorMax > 0)
+						s.HadBodyArmor[id] <- true;
 
-					local injuryIcons = this.collectInjuryIcons(actor);
-					local isBleeding = this.isActorBleeding(actor);
+					local hadHeadArmor = (id in s.HadHeadArmor);
+					local hadBodyArmor = (id in s.HadBodyArmor);
+
+					local sideIcons = this.collectSideIcons(actor);
+					local nineLivesIcon = this.getNineLivesIcon(actor);
+					local dr = this.detectDamageReduction(actor);
 
 					local turnOrder = (showTurnOrder && (id in turnMap)) ? turnMap[id] : 0;
 					local waited = showTurnOrder && turnOrder > 0 && actor.isWaitActionSpent() && !actor.isTurnDone();
 					local isAllied = actor.isAlliedWithPlayer();
 
-					local headDmg = 0.0;
-					local bodyDmg = 0.0;
-					local hpDmg = 0.0;
+					local headDmgAbs = 0.0;
+					local bodyDmgAbs = 0.0;
+					local hpDmgAbs = 0.0;
 					local hpLethal = false;
 					if (id in s.DamagePreviews)
 					{
 						local p = s.DamagePreviews[id];
-						headDmg = p.headDmg;
-						bodyDmg = p.bodyDmg;
-						hpDmg = p.hpDmg;
+						headDmgAbs = p.headDmgAbs;
+						bodyDmgAbs = p.bodyDmgAbs;
+						hpDmgAbs = p.hpDmgAbs;
 						hpLethal = p.hpLethal;
 					}
 
-					local geom = this.computeActorGeometry(actor, camera, camPos, uiScale, turnOrder, isTravelling);
+					local geom = this.computeActorGeometry(actor, camera, camPos, uiScale, turnOrder, turnFontScale, isTravelling);
 
-					local hpInt = ::Math.round(hpPct * 1000.0);
-					local headInt = ::Math.round(headPct * 1000.0);
-					local bodyInt = ::Math.round(bodyPct * 1000.0);
-					local hDmgInt = ::Math.round(headDmg * 1000.0);
-					local bDmgInt = ::Math.round(bodyDmg * 1000.0);
-					local hpDmgInt = ::Math.round(hpDmg * 1000.0);
+					local hDmgInt = ::Math.round(headDmgAbs * 10.0);
+					local bDmgInt = ::Math.round(bodyDmgAbs * 10.0);
+					local hpDmgInt = ::Math.round(hpDmgAbs * 10.0);
 
 					actors.push({
 						actor = ::WeakTableRef(actor),
@@ -338,27 +622,34 @@
 						turnFontPx = geom.turnFontPx,
 						facingRight = geom.facingRight,
 						isAllied = isAllied,
-						hpPct = hpPct,
-						headPct = headPct,
-						bodyPct = bodyPct,
-						headDmg = headDmg,
-						bodyDmg = bodyDmg,
-						hpDmg = hpDmg,
+						hp = hp,
+						capacity = arcCapacity,
+						headArmor = headArmor,
+						bodyArmor = bodyArmor,
+						hadHeadArmor = hadHeadArmor,
+						hadBodyArmor = hadBodyArmor,
+						headDmgAbs = headDmgAbs,
+						bodyDmgAbs = bodyDmgAbs,
+						hpDmgAbs = hpDmgAbs,
 						hpLethal = hpLethal,
-						injuryIcons = injuryIcons,
-						isBleeding = isBleeding,
+						drHead = dr.head,
+						drBody = dr.body,
+						drHp = dr.hp,
+						nineLivesIcon = nineLivesIcon,
+						sideIcons = sideIcons,
 						turnOrder = turnOrder,
 						waited = waited,
 						opacity = opacity
 					});
 
 					contentKey += "|" + id + ":" + (geom.facingRight ? "R" : "L")
-						+ ":" + hpInt + ":" + headInt + ":" + bodyInt
+						+ ":" + hp + ":" + headArmor + (hadHeadArmor ? "H" : "") + ":" + bodyArmor + (hadBodyArmor ? "B" : "")
 						+ ":" + hDmgInt + ":" + bDmgInt + ":" + hpDmgInt + ":" + (hpLethal ? "K" : "")
-						+ ":" + (isBleeding ? "B" : "")
+						+ ":" + (dr.head ? "1" : "0") + (dr.body ? "1" : "0") + (dr.hp ? "1" : "0")
+						+ ":" + nineLivesIcon
 						+ ":" + turnOrder + (waited ? "*" : "")
-						+ ":" + injuryIcons.len();
-					foreach (ic in injuryIcons)
+						+ ":" + sideIcons.len();
+					foreach (ic in sideIcons)
 						contentKey += "," + ic;
 
 					if (isTravelling)
@@ -380,6 +671,11 @@
 					s.LastContentKey = contentKey;
 					s.LastPositionKey = posKey;
 					s.HasEntries = true;
+					if (!s.LoggedInit)
+					{
+						s.LoggedInit = true;
+						::logInfo(format("QoLCollection MoraleBars active: actors=%i, arcCapacity=%i, opacity=%.2f", entries.len(), arcCapacity, opacity));
+					}
 					this.callJS("QoL_setMoraleBars", entries);
 					return;
 				}
@@ -407,7 +703,7 @@
 			// Lightweight camera pan/zoom position update between full recomputes
 			if (s.HasEntries && s.TrackedActors.len() > 0)
 			{
-				local posKey = format("%f,%f,%f,%i,%f", camPos.X, camPos.Y, camera.Zoom, camera.Level, uiScale);
+				local posKey = format("%f,%f,%f,%i,%f,%.2f", camPos.X, camPos.Y, camera.Zoom, camera.Level, uiScale, turnFontScale);
 				local valid = [];
 				local nav = ::Tactical.getNavigator();
 
@@ -423,7 +719,7 @@
 						continue;
 
 					local isTravelling = nav.isTravelling(a);
-					local geom = this.computeActorGeometry(a, camera, camPos, uiScale, item.turnOrder, isTravelling);
+					local geom = this.computeActorGeometry(a, camera, camPos, uiScale, item.turnOrder, turnFontScale, isTravelling);
 					valid.push({
 						id = a.getID(),
 						x = geom.x,

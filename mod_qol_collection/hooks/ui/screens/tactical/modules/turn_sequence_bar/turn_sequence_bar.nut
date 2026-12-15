@@ -31,7 +31,7 @@
 		::QoLCollection.HitchanceOverlay.clear();
 		::QoLCollection.StatusOverlay.markDirty(true);
 		::QoLCollection.MoraleBars.markDirty(true);
-		::QoLCollection.EndedTurnTint.restoreAll();
+		::QoLCollection.EndedTurnTint.restoreAll("initNextRound");
 		::QoLCollection.EndedTurnTint.markDirty();
 		__original();
 	}}.initNextRound;

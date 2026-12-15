@@ -19,6 +19,11 @@ TacticalScreen.prototype.createDIV = function( _parentDiv )
 			if (self.mSQHandle !== null)
 				SQ.call(self.mSQHandle, 'QoL_onBarMouseLeave');
 		},
+		onPopupDismiss: function()
+		{
+			if (self.mSQHandle !== null)
+				SQ.call(self.mSQHandle, 'QoL_onPopupDismiss');
+		},
 		onSkillHoverEnter: function( _data )
 		{
 			if (self.mSQHandle !== null)
@@ -87,7 +92,11 @@ TacticalScreen.prototype.createDIV = function( _parentDiv )
 	this.mQoL_HitchanceOverlay = new QoL_HitchanceOverlay();
 	this.mQoL_HitchanceOverlay.create(this.mContainer);
 
-	this.mQoL_MoraleBars = new QoL_MoraleBars();
+	this.mQoL_MoraleBars = new QoL_MoraleBars(function()
+	{
+		if (self.mSQHandle !== null)
+			SQ.call(self.mSQHandle, 'QoL_requestMoraleBarsSync');
+	});
 	this.mQoL_MoraleBars.create(this.mContainer);
 
 	this.mQoL_StatusOverlay = new QoL_StatusOverlay();

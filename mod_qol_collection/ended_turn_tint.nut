@@ -68,10 +68,109 @@
 		"book"
 	],
 	__State = null,
+	__Diag = null,
 
-	function reset()
+	function initDiag()
 	{
-		this.restoreAll();
+		this.__Diag = {
+			SeenHooks = {},
+			DriftLogs = 0,
+			MoveSnapLogs = 0,
+			RestoreLogs = 0,
+			LastRenderMoveLogTime = -1.0
+		};
+	}
+
+	function diagHook( _hookName )
+	{
+		if (this.__Diag == null)
+			this.initDiag();
+		if (!(_hookName in this.__Diag.SeenHooks))
+		{
+			this.__Diag.SeenHooks[_hookName] <- true;
+			::logInfo("QoLCollection EndedTurnTint DIAG: hook alive [" + _hookName + "]");
+		}
+	}
+
+	function diagSpriteSummary( _actor )
+	{
+		if (_actor == null)
+			return "actor=null";
+		local parts = [];
+		local checkLayers = ["body", "armor", "head", "helmet"];
+		foreach (ln in checkLayers)
+		{
+			if (!_actor.hasSprite(ln))
+				continue;
+			local sp = _actor.getSprite(ln);
+			if (sp == null)
+				continue;
+			local c = sp.Color;
+			local cStr = "null";
+			if (c != null)
+			{
+				try { cStr = format("%d,%d,%d,%d", c.R, c.G, c.B, c.A); }
+				catch (e) { cStr = "err"; }
+			}
+			parts.push(format("%s(sat=%.2f,rgba=%s,vis=%s)", ln, sp.Saturation, cStr, sp.Visible ? "1" : "0"));
+		}
+		if (parts.len() == 0)
+			return "no-sprites";
+		local out = "";
+		foreach (i, p in parts)
+			out += (i > 0 ? " " : "") + p;
+		return out;
+	}
+
+	function diagMoveSnapshot( _source, _moverName = "" )
+	{
+		if (this.__State == null || this.__State.TintedActors.len() == 0)
+			return;
+		if (this.__Diag == null)
+			this.initDiag();
+		if (this.__Diag.MoveSnapLogs >= 20)
+			return;
+
+		this.__Diag.MoveSnapLogs++;
+		foreach (aid, entry in this.__State.TintedActors)
+		{
+			local weakNull = (entry.actor == null || entry.actor.isNull());
+			local actor = !weakNull ? entry.actor.get() : ::Tactical.getEntityByID(aid);
+			local name = actor != null ? actor.getName() : ("id=" + aid);
+			local td = actor != null ? ((("IsTurnDone" in actor.m) && actor.m.IsTurnDone) || actor.isTurnDone()) : false;
+			local hid = actor != null ? actor.isHiddenToPlayer() : false;
+			local dirty = actor != null ? actor.isDirty() : false;
+			::logInfo(format(
+				"QoLCollection EndedTurnTint DIAG [%s] mover=%s tinted=%s(id=%d,count=%d) weakNull=%s turnDone=%s hidden=%s dirty=%s | %s",
+				_source,
+				_moverName,
+				name,
+				aid,
+				this.__State.TintedActors.len(),
+				weakNull ? "true" : "false",
+				td ? "true" : "false",
+				hid ? "true" : "false",
+				dirty ? "true" : "false",
+				this.diagSpriteSummary(actor)
+			));
+			break;
+		}
+	}
+
+	function resolveActor( _aid, _entry )
+	{
+		local actor = null;
+		if (_entry != null && _entry.actor != null && !_entry.actor.isNull())
+			actor = _entry.actor.get();
+		if (actor == null && ::Tactical.isActive())
+			actor = ::Tactical.getEntityByID(_aid);
+		return actor;
+	}
+
+	function reset( _reason = "reset" )
+	{
+		this.initDiag();
+		this.restoreAll(_reason);
 		this.__State = {
 			TintedActors = {},
 			IsDirty = true,
@@ -89,7 +188,7 @@
 	{
 		if (::QoLCollection.getSetting("TintEndedTurnCharacters") != true)
 		{
-			this.restoreAll();
+			this.restoreAll("onSettingChanged");
 		}
 		this.markDirty();
 	}
@@ -127,6 +226,33 @@
 		return names;
 	}
 
+	function readColorRGB( _color )
+	{
+		if (_color == null)
+			return { r = 255, g = 255, b = 255 };
+
+		try
+		{
+			return {
+				r = ::Math.clamp(::Math.round(_color.R), 0, 255),
+				g = ::Math.clamp(::Math.round(_color.G), 0, 255),
+				b = ::Math.clamp(::Math.round(_color.B), 0, 255)
+			};
+		}
+		catch (err)
+		{
+			return { r = 255, g = 255, b = 255 };
+		}
+	}
+
+	function makeRgbColor( _r, _g, _b )
+	{
+		local r = ::Math.clamp(::Math.round(_r), 0, 255);
+		local g = ::Math.clamp(::Math.round(_g), 0, 255);
+		local b = ::Math.clamp(::Math.round(_b), 0, 255);
+		return ::createColor(format("#%02x%02x%02x", r, g, b));
+	}
+
 	function applyTint( _actor )
 	{
 		if (this.__State == null || _actor == null || !_actor.isAlive())
@@ -145,36 +271,53 @@
 				continue;
 
 			local origSat = sp.Saturation;
-			local origColor = sp.Color;
+			local rgb = this.readColorRGB(sp.Color);
+			local expectedSat = origSat * this.__SatMult;
+			local tR = ::Math.clamp(::Math.round(rgb.r * this.__BrightMult), 0, 255);
+			local tG = ::Math.clamp(::Math.round(rgb.g * this.__BrightMult), 0, 255);
+			local tB = ::Math.clamp(::Math.round(rgb.b * this.__BrightMult), 0, 255);
+
+			sp.Saturation = expectedSat;
+			sp.Color = this.makeRgbColor(tR, tG, tB);
+
+			// Store immutable RGB integers rather than raw Color userdata references
+			// so in-place C++ sprite color resets can never corrupt saved or tinted colors.
 			savedLayers[name] <- {
 				sat = origSat,
-				color = origColor
+				oR = rgb.r,
+				oG = rgb.g,
+				oB = rgb.b,
+				tintedSat = expectedSat,
+				tR = tR,
+				tG = tG,
+				tB = tB
 			};
-
-			sp.Saturation = origSat * this.__SatMult;
-
-			try
-			{
-				local dimmed = ::createColor("#ffffff");
-				dimmed.R = ::Math.clamp(::Math.round(origColor.R * this.__BrightMult), 0, 255);
-				dimmed.G = ::Math.clamp(::Math.round(origColor.G * this.__BrightMult), 0, 255);
-				dimmed.B = ::Math.clamp(::Math.round(origColor.B * this.__BrightMult), 0, 255);
-				dimmed.A = origColor.A;
-				sp.Color = dimmed;
-			}
-			catch (err)
-			{
-				// Fallback to Saturation-only desaturation if Color channels are unavailable
-			}
 		}
 
+		local weakRef = (_actor instanceof ::WeakTableRef) ? _actor : ::WeakTableRef(_actor);
 		this.__State.TintedActors[aid] <- {
-			actor = ::WeakTableRef(_actor),
+			actor = weakRef,
 			layers = savedLayers
 		};
+
+		if (this.__Diag == null)
+			this.initDiag();
+		if (this.__Diag.RestoreLogs < 40)
+		{
+			this.__Diag.RestoreLogs++;
+			::logInfo(format(
+				"QoLCollection EndedTurnTint DIAG: applyTint actor=%s(id=%d,type=%s,weakNull=%s,layers=%d) | %s",
+				_actor.getName(),
+				aid,
+				typeof _actor,
+				weakRef.isNull() ? "true" : "false",
+				savedLayers.len(),
+				this.diagSpriteSummary(_actor)
+			));
+		}
 	}
 
-	function ensureTintApplied( _actor )
+	function ensureTintApplied( _actor, _forceColor = false, _source = "unknown" )
 	{
 		if (this.__State == null || _actor == null || !_actor.isAlive())
 			return;
@@ -186,6 +329,7 @@
 			return;
 
 		local entry = this.__State.TintedActors[aid];
+		local loggedDriftThisActor = false;
 		foreach (name, saved in entry.layers)
 		{
 			if (!_actor.hasSprite(name))
@@ -195,35 +339,78 @@
 			if (sp == null)
 				continue;
 
-			local expectedSat = saved.sat * this.__SatMult;
-			if (::Math.abs(sp.Saturation - expectedSat) > 0.05)
+			local expectedSat = saved.tintedSat;
+			local curSat = sp.Saturation;
+			local satDrifted = (::Math.abs(curSat - expectedSat) > 0.02);
+			local colorDrifted = false;
+			local curC = sp.Color;
+			if (curC != null)
+			{
+				colorDrifted = (::Math.abs(curC.R - saved.tR) > 2 || ::Math.abs(curC.G - saved.tG) > 2 || ::Math.abs(curC.B - saved.tB) > 2);
+			}
+
+			if ((satDrifted || colorDrifted) && !loggedDriftThisActor)
+			{
+				if (this.__Diag == null)
+					this.initDiag();
+				if (this.__Diag.DriftLogs < 30)
+				{
+					this.__Diag.DriftLogs++;
+					loggedDriftThisActor = true;
+					local cStr = curC != null ? format("%d,%d,%d,%d", curC.R, curC.G, curC.B, curC.A) : "null";
+					::logInfo(format(
+						"QoLCollection EndedTurnTint DIAG: DRIFT [%s] actor=%s(id=%d) layer=%s sat=%.2f(exp=%.2f,drift=%s) rgba=%s(exp=%d,%d,%d,drift=%s)",
+						_source,
+						_actor.getName(),
+						aid,
+						name,
+						curSat,
+						expectedSat,
+						satDrifted ? "1" : "0",
+						cStr,
+						saved.tR,
+						saved.tG,
+						saved.tB,
+						colorDrifted ? "1" : "0"
+					));
+				}
+			}
+
+			if (satDrifted || colorDrifted || _forceColor)
 			{
 				sp.Saturation = expectedSat;
-				try
-				{
-					local dimmed = ::createColor("#ffffff");
-					dimmed.R = ::Math.clamp(::Math.round(saved.color.R * this.__BrightMult), 0, 255);
-					dimmed.G = ::Math.clamp(::Math.round(saved.color.G * this.__BrightMult), 0, 255);
-					dimmed.B = ::Math.clamp(::Math.round(saved.color.B * this.__BrightMult), 0, 255);
-					dimmed.A = saved.color.A;
-					sp.Color = dimmed;
-				}
-				catch (err)
-				{
-				}
+				sp.Color = this.makeRgbColor(saved.tR, saved.tG, saved.tB);
 			}
 		}
 	}
 
-	function restoreActor( _actor )
+	// Fast per-frame / pre-render enforcement so no sprite reset during movement,
+	// visibility updates, or subclass appearance changes can ever produce a 1-frame flash.
+	function ensureAllTinted( _forceColor = false, _source = "unknown" )
+	{
+		if (this.__State == null || this.__State.TintedActors.len() == 0)
+			return;
+		if (::QoLCollection.getSetting("TintEndedTurnCharacters") != true)
+			return;
+
+		foreach (aid, entry in this.__State.TintedActors)
+		{
+			local actor = this.resolveActor(aid, entry);
+			if (actor == null || !actor.isAlive() || !actor.isPlacedOnMap())
+				continue;
+			this.ensureTintApplied(actor, _forceColor, _source);
+		}
+	}
+
+	function restoreActor( _actor, _reason = "restoreActor" )
 	{
 		if (this.__State == null || _actor == null)
 			return;
 
-		this.restoreActorByID(_actor.getID(), _actor);
+		this.restoreActorByID(_actor.getID(), _actor, _reason);
 	}
 
-	function restoreActorByID( _actorId, _knownActor = null )
+	function restoreActorByID( _actorId, _knownActor = null, _reason = "unknown" )
 	{
 		if (this.__State == null || !(_actorId in this.__State.TintedActors))
 			return;
@@ -231,9 +418,16 @@
 		local entry = this.__State.TintedActors[_actorId];
 		delete this.__State.TintedActors[_actorId];
 
-		local actor = _knownActor;
-		if (actor == null && entry.actor != null && !entry.actor.isNull())
-			actor = entry.actor.get();
+		local actor = _knownActor != null ? _knownActor : this.resolveActor(_actorId, entry);
+
+		if (this.__Diag == null)
+			this.initDiag();
+		if (this.__Diag.RestoreLogs < 40)
+		{
+			this.__Diag.RestoreLogs++;
+			local name = actor != null ? actor.getName() : ("id=" + _actorId);
+			::logInfo(format("QoLCollection EndedTurnTint DIAG: restoreActor actor=%s(id=%d) reason=%s", name, _actorId, _reason));
+		}
 
 		if (actor == null)
 			return;
@@ -248,12 +442,11 @@
 				continue;
 
 			sp.Saturation = saved.sat;
-			if (saved.color != null)
-				sp.Color = saved.color;
+			sp.Color = this.makeRgbColor(saved.oR, saved.oG, saved.oB);
 		}
 	}
 
-	function restoreAll()
+	function restoreAll( _reason = "unknown" )
 	{
 		if (this.__State == null)
 			return;
@@ -263,9 +456,19 @@
 		{
 			ids.push(aid);
 		}
+		if (ids.len() > 0)
+		{
+			if (this.__Diag == null)
+				this.initDiag();
+			if (this.__Diag.RestoreLogs < 40)
+			{
+				this.__Diag.RestoreLogs++;
+				::logInfo(format("QoLCollection EndedTurnTint DIAG: restoreAll count=%d reason=%s", ids.len(), _reason));
+			}
+		}
 		foreach (aid in ids)
 		{
-			this.restoreActorByID(aid);
+			this.restoreActorByID(aid, null, "restoreAll:" + _reason);
 		}
 	}
 
@@ -278,20 +481,21 @@
 
 	function onFrame()
 	{
+		this.diagHook("onFrame");
 		if (this.__State == null)
-			this.reset();
+			this.reset("onFrame:init");
 
 		if (::QoLCollection.getSetting("TintEndedTurnCharacters") != true)
 		{
 			if (this.__State.TintedActors.len() > 0)
-				this.restoreAll();
+				this.restoreAll("onFrame:disabled");
 			return;
 		}
 
 		if (!::Tactical.isActive() || !("State" in ::Tactical) || ::Tactical.State == null)
 		{
 			if (this.__State.TintedActors.len() > 0)
-				this.restoreAll();
+				this.restoreAll("onFrame:notActive");
 			return;
 		}
 
@@ -299,9 +503,12 @@
 		if (state.isBattleEnded() || state.isInCharacterScreen() || state.isInLoadingScreen())
 		{
 			if (this.__State.TintedActors.len() > 0)
-				this.restoreAll();
+				this.restoreAll(format("onFrame:stateBlocked(ended=%s,char=%s,load=%s)", state.isBattleEnded() ? "1" : "0", state.isInCharacterScreen() ? "1" : "0", state.isInLoadingScreen() ? "1" : "0"));
 			return;
 		}
+
+		// Always enforce tint on already-tinted actors every frame (zero delay)
+		this.ensureAllTinted(false, "onFrame");
 
 		local now = ::Time.getRealTimeF();
 		if (!this.__State.IsDirty && now - this.__State.LastSyncTime < this.__SyncInterval)
@@ -324,7 +531,8 @@
 			local aid = actor.getID();
 			aliveIDs[aid] <- true;
 
-			local shouldTint = actor.isTurnDone() && (aid != activeId);
+			local turnDone = (("IsTurnDone" in actor.m) && actor.m.IsTurnDone) || actor.isTurnDone();
+			local shouldTint = turnDone && (aid != activeId);
 			local currentlyTinted = (aid in this.__State.TintedActors);
 
 			if (shouldTint && !currentlyTinted)
@@ -333,11 +541,11 @@
 			}
 			else if (shouldTint && currentlyTinted)
 			{
-				this.ensureTintApplied(actor);
+				this.ensureTintApplied(actor, false, "onFrame:sync");
 			}
 			else if (!shouldTint && currentlyTinted)
 			{
-				this.restoreActorByID(aid, actor);
+				this.restoreActorByID(aid, actor, format("onFrame:notShouldTint(turnDone=%s,aid=%d,activeId=%d)", turnDone ? "1" : "0", aid, activeId));
 			}
 		}
 
@@ -350,7 +558,7 @@
 		}
 		foreach (aid in stale)
 		{
-			this.restoreActorByID(aid);
+			this.restoreActorByID(aid, null, "onFrame:stale");
 		}
 	}
 };

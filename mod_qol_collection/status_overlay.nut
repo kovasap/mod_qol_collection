@@ -62,7 +62,7 @@
 
 	function canDisplay()
 	{
-		if (::QoLCollection.getSetting("EnableTacticalStatusIcons") != true)
+		if (::QoLCollection.getSetting("ShowTacticalStatusStrip") != true)
 			return false;
 
 		if (!::Tactical.isActive() || !("State" in ::Tactical) || ::Tactical.State == null)

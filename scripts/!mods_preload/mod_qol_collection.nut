@@ -4,42 +4,42 @@
 	Version = "1.0.0",
 	Defaults = {
 		EnableActionListMenu = true,
-		ActionListRemainingDmgFormat = true,
-		EnableOneClickAbilities = true,
-		AlwaysShowAbilityMenus = false,
-		AvoidCharactersInMenuPlacement = true,
-		AbilityMenuOffsetX = 0,
-		AbilityMenuOffsetY = 0,
-		AbilityMenuScale = 1.0,
 		AbilityMenuOpacity = 1.0,
-		ShowSkillAPCost = false,
-		ShowWeaponSwaps = true,
-		ShowKillChance = false,
 		EnableBaseHitchanceOverlay = true,
 		ShowOverlayArmorDmgPct = true,
 		ShowOverlayHealthDmgPct = true,
 		HitchanceOverlayScale = 1.0,
-		EnableTacticalStatusIcons = true,
+		EnableMoraleBarsOverlay = true,
+		MoraleBarsArcCapacity = 120,
+		MoraleBarsOpacity = 0.95,
+		ShowTurnOrderAboveMoraleBars = false,
+		MoraleBarsTurnOrderScale = 0.8,
+		TintEndedTurnCharacters = true,
+		ShowTacticalStatusStrip = false,
 		TacticalStatusIconsLayout = "Bottom Row",
 		TacticalStatusIconsScale = 1.0,
-		TacticalStatusIconsOpacity = 1.0,
-		EnableMoraleBarsOverlay = true,
-		MoraleBarsOpacity = 0.30,
-		ShowTurnOrderAboveMoraleBars = false,
-		TintEndedTurnCharacters = true,
-		ExtendHardenedBandageWindow = true
+		TacticalStatusIconsOpacity = 1.0
 	},
 	Mod = null,
 
 	function getSetting( _id )
 	{
+		if (!(_id in this.Defaults))
+			return null;
+
 		if (this.Mod != null && "ModSettings" in this.Mod && this.Mod.ModSettings != null)
 		{
-			local setting = this.Mod.ModSettings.getSetting(_id);
-			if (setting != null)
-				return setting.getValue();
+			try
+			{
+				local setting = this.Mod.ModSettings.getSetting(_id);
+				if (setting != null)
+					return setting.getValue();
+			}
+			catch (err)
+			{
+			}
 		}
-		return _id in this.Defaults ? this.Defaults[_id] : null;
+		return this.Defaults[_id];
 	}
 };
 

@@ -1,6 +1,7 @@
 /* QoL Collection Tactical Overlays (Coherent-safe CSS: no CSS custom properties, no flex gap) */
 
 /* ===== Base & Preview Hit-Chance Overlay ===== */
+.qol-hitchance-overlay,
 .tactical-screen .qol-hitchance-overlay
 {
 	position: absolute;
@@ -8,7 +9,34 @@
 	left: 0;
 	width: 100%;
 	height: 100%;
-	pointer-events: none;
+	pointer-events: none !important;
+}
+
+.qol-hitchance-overlay *,
+.tactical-screen .qol-hitchance-overlay *,
+.qol-morale-bars-overlay,
+.qol-morale-bars-overlay *,
+.qol-status-overlay,
+.qol-status-overlay *
+{
+	pointer-events: none !important;
+}
+
+/* Ensure Hardened & Reforged character hit-chance overlays never trap hover/clicks over characters */
+.tactical-screen .orientation-overlay-module .overlay.hitchance-overlay,
+.tactical-screen .orientation-overlay-module .overlay.hitchance-overlay.is-enabled,
+.tactical-screen .orientation-overlay-module .overlay.hitchance-overlay *
+{
+	pointer-events: none !important;
+	background-color: transparent !important;
+}
+
+.tactical-screen .rf-hitchance-overlay,
+.tactical-screen .rf-hitchance-overlay .rf-hitchance-label,
+.tactical-screen .rf-hitchance-overlay.rf-hoverable .rf-hitchance-label,
+.tactical-screen .rf-hitchance-overlay *
+{
+	pointer-events: none !important;
 }
 
 .tactical-screen .qol-hitchance-overlay .qol-hitchance-label
@@ -18,7 +46,7 @@
 	flex-direction: column;
 	align-items: flex-end;
 	white-space: nowrap;
-	pointer-events: none;
+	pointer-events: none !important;
 
 	font-family: Arial, Helvetica, sans-serif;
 	font-weight: 700;
@@ -273,6 +301,11 @@
 	line-height: 1.05em;
 	text-shadow: -1px 0 0 #000000, 1px 0 0 #000000, 0 -1px 0 #000000, 0 1px 0 #000000;
 	pointer-events: none;
+}
+
+.qol-ability-overlay .qol-bar-btn .qol-btn-icon-wrap .qol-btn-hc.qol-btn-hc-status
+{
+	color: #f5dc4c;
 }
 
 /* Status chance, armor/HP damage rows, and optional kill-on-hit stats stacked below attack icons */
@@ -661,95 +694,78 @@
 }
 
 
-/* ===== Compact Backgroundless Square Armor & Health Bars Above Morale Flag ===== */
-.tactical-screen .qol-morale-bars-overlay
+/* ===== Curved Parenthesis Armor & Health Arcs Around Characters ===== */
+.qol-morale-bars-overlay
 {
 	position: absolute;
 	top: 0;
 	left: 0;
 	width: 100%;
 	height: 100%;
-	z-index: 1;
-	pointer-events: none;
+	pointer-events: none !important;
 }
 
-.tactical-screen .qol-morale-bars-overlay .qol-mb-root
+.qol-morale-bars-overlay .qol-mb-root
 {
 	position: absolute;
 	display: block;
 	background: transparent;
 	border: none;
 	overflow: visible;
-	pointer-events: none;
+	pointer-events: none !important;
 }
 
-.tactical-screen .qol-morale-bars-overlay .qol-mb-track
+.qol-morale-bars-overlay .qol-mb-svg-host,
+.qol-morale-bars-overlay .qol-mb-labels-layer
 {
 	position: absolute;
+	top: 0;
 	left: 0;
-	display: block;
-	background: transparent;
-	border: none;
-	pointer-events: none;
-}
-
-.tactical-screen .qol-morale-bars-overlay .qol-mb-hp-track
-{
+	width: 100%;
+	height: 100%;
 	overflow: visible;
+	pointer-events: none !important;
 }
 
-.tactical-screen .qol-morale-bars-overlay .qol-mb-fill
+.qol-morale-bars-overlay .qol-mb-ninelives-wrap
 {
 	position: absolute;
-	top: 0;
-	left: 0;
-	display: block;
-	box-sizing: border-box;
-	box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.35);
-	pointer-events: none;
-}
-
-.tactical-screen .qol-morale-bars-overlay .qol-mb-head-fill
-{
-	background-color: #dce3ec;
-}
-
-.tactical-screen .qol-morale-bars-overlay .qol-mb-body-fill
-{
-	background-color: #8d98a6;
-}
-
-.tactical-screen .qol-morale-bars-overlay .qol-mb-hp-fill
-{
-	background-color: #e62d26;
-}
-
-/* Blinking damage preview segment overlaid on the portion of armor/HP to be removed */
-.tactical-screen .qol-morale-bars-overlay .qol-mb-dmg-preview
-{
-	position: absolute;
-	top: 0;
 	display: none;
-	box-sizing: border-box;
-	pointer-events: none;
+	overflow: visible;
+	pointer-events: none !important;
 }
 
-.tactical-screen .qol-morale-bars-overlay .qol-mb-armor-dmg
+.qol-morale-bars-overlay .qol-mb-ninelives-icon
 {
-	background-color: #ffffff;
-	box-shadow: 0 0 3px rgba(255, 255, 255, 0.8);
+	display: block;
+	border-radius: 50%;
+	pointer-events: none !important;
 }
 
-.tactical-screen .qol-morale-bars-overlay .qol-mb-hp-dmg
+/* Compact plain remaining-value number (red for HP <= 20, grey for armor <= 20 or "-") */
+.qol-morale-bars-overlay .qol-mb-low-hp-num
 {
-	background-color: #fff0a0;
-	box-shadow: 0 0 4px rgba(255, 220, 80, 0.85);
+	font-family: Arial, Helvetica, sans-serif;
+	font-weight: 700;
+	text-align: center;
+	white-space: nowrap;
+	text-shadow: none;
+	pointer-events: none !important;
 }
 
-.tactical-screen .qol-morale-bars-overlay .qol-mb-dmg-preview.qol-mb-dmg-blinking
+/* Yellow glow on low-value numbers when damage reduction is active on that bar */
+.qol-morale-bars-overlay .qol-mb-low-hp-num.qol-mb-dr-num-glow
 {
-	-webkit-animation: qol-mb-dmg-blink 0.85s ease-in-out infinite;
-	animation: qol-mb-dmg-blink 0.85s ease-in-out infinite;
+	text-shadow:
+		0 0 3px #fff380,
+		0 0 6px #ffd83a,
+		0 0 9px rgba(255, 204, 34, 0.85);
+}
+
+.qol-morale-bars-overlay .qol-mb-dmg-blinking
+{
+	-webkit-animation: qol-mb-dmg-blink 1.5s ease-in-out infinite;
+	animation: qol-mb-dmg-blink 1.5s ease-in-out infinite;
 }
 
 @-webkit-keyframes qol-mb-dmg-blink
@@ -785,7 +801,7 @@
 }
 
 /* Optional Turn Order Number above the square bars (matches Turn Order Numbers mod font & sizing) */
-.tactical-screen .qol-morale-bars-overlay .qol-mb-turn-order
+.qol-morale-bars-overlay .qol-mb-turn-order
 {
 	position: absolute;
 	bottom: 100%;
@@ -801,71 +817,59 @@
 	line-height: 0.95em;
 	text-align: center;
 	text-shadow:
-		-0.08em -0.08em 0 #000000,
-		 0.08em -0.08em 0 #000000,
-		-0.08em  0.08em 0 #000000,
-		 0.08em  0.08em 0 #000000,
-		-0.08em  0      0 #000000,
-		 0.08em  0      0 #000000,
-		 0      -0.08em 0 #000000,
-		 0       0.08em 0 #000000;
+		-0.08em -0.08em 0 #4a2610,
+		 0.08em -0.08em 0 #4a2610,
+		-0.08em  0.08em 0 #4a2610,
+		 0.08em  0.08em 0 #4a2610,
+		-0.08em  0      0 #4a2610,
+		 0.08em  0      0 #4a2610,
+		 0      -0.08em 0 #4a2610,
+		 0       0.08em 0 #4a2610;
 	pointer-events: none;
 }
 
-.tactical-screen .qol-morale-bars-overlay .qol-mb-turn-order.qol-mb-turn-ally
+.qol-morale-bars-overlay .qol-mb-turn-order.qol-mb-turn-ally
 {
 	color: #dda21f;
 }
 
-.tactical-screen .qol-morale-bars-overlay .qol-mb-turn-order.qol-mb-turn-enemy
+.qol-morale-bars-overlay .qol-mb-turn-order.qol-mb-turn-enemy
 {
 	color: #f8781f;
 }
 
-/* Injury icon(s) placed next to the bottom health bar, away from character facing */
-.tactical-screen .qol-morale-bars-overlay .qol-mb-injuries
+/* Injury and bleeding icon column on the side of the health bars away from facing */
+.qol-morale-bars-overlay .qol-mb-side-col
 {
 	position: absolute;
-	bottom: 0;
 	display: none;
-	align-items: flex-end;
 	background: transparent;
+	border: none;
+	overflow: visible;
 	pointer-events: none;
 }
 
-.tactical-screen .qol-morale-bars-overlay .qol-mb-injuries.qol-mb-injuries-left
+.qol-morale-bars-overlay .qol-mb-side-icon-wrap
 {
-	right: 100%;
-	margin-right: 2px;
-	flex-direction: row-reverse;
-}
-
-.tactical-screen .qol-morale-bars-overlay .qol-mb-injuries.qol-mb-injuries-right
-{
-	left: 100%;
-	margin-left: 2px;
-	flex-direction: row;
-}
-
-.tactical-screen .qol-morale-bars-overlay .qol-mb-injury-icon
-{
+	position: absolute;
 	display: block;
-	border-radius: 2px;
+	box-sizing: border-box;
+	background: transparent;
+	border: none;
+	overflow: visible;
 	pointer-events: none;
 }
 
-.tactical-screen .qol-morale-bars-overlay .qol-mb-injuries-left .qol-mb-injury-icon.qol-mb-injury-spaced
+.qol-morale-bars-overlay .qol-mb-side-icon
 {
-	margin-right: 1px;
-}
-
-.tactical-screen .qol-morale-bars-overlay .qol-mb-injuries-right .qol-mb-injury-icon.qol-mb-injury-spaced
-{
-	margin-left: 1px;
+	width: 100%;
+	height: 100%;
+	display: block;
+	pointer-events: none;
 }
 
 /* Subtle bleeding drip animation descending from the health bar */
-.tactical-screen .qol-morale-bars-overlay .qol-mb-bleed-layer
+.qol-morale-bars-overlay .qol-mb-bleed-layer
 {
 	position: absolute;
 	top: 0;
@@ -876,12 +880,12 @@
 	pointer-events: none;
 }
 
-.tactical-screen .qol-morale-bars-overlay .qol-mb-bleed-layer.qol-mb-bleeding-active
+.qol-morale-bars-overlay .qol-mb-bleed-layer.qol-mb-bleeding-active
 {
 	display: block;
 }
 
-.tactical-screen .qol-morale-bars-overlay .qol-mb-drip
+.qol-morale-bars-overlay .qol-mb-drip
 {
 	position: absolute;
 	top: 85%;
@@ -895,7 +899,7 @@
 	pointer-events: none;
 }
 
-.tactical-screen .qol-morale-bars-overlay .qol-mb-bleeding-active .qol-mb-drip-1
+.qol-morale-bars-overlay .qol-mb-bleeding-active .qol-mb-drip-1
 {
 	left: 22%;
 	-webkit-animation: qol-mb-bleed-drip 1.9s ease-in infinite;
@@ -904,7 +908,7 @@
 	animation-delay: 0s;
 }
 
-.tactical-screen .qol-morale-bars-overlay .qol-mb-bleeding-active .qol-mb-drip-2
+.qol-morale-bars-overlay .qol-mb-bleeding-active .qol-mb-drip-2
 {
 	left: 54%;
 	-webkit-animation: qol-mb-bleed-drip 2.3s ease-in infinite;
@@ -913,7 +917,7 @@
 	animation-delay: 0.75s;
 }
 
-.tactical-screen .qol-morale-bars-overlay .qol-mb-bleeding-active .qol-mb-drip-3
+.qol-morale-bars-overlay .qol-mb-bleeding-active .qol-mb-drip-3
 {
 	left: 82%;
 	-webkit-animation: qol-mb-bleed-drip 2.1s ease-in infinite;

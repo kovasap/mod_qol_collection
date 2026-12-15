@@ -6,7 +6,7 @@
 // actor hit by AOE abilities). Clicking a target portrait executes the ability in one click.
 ::QoLCollection.ActionList <- {
 	__RecomputeInterval = 0.1,
-	__BlinkInterval = 0.55,
+	__BlinkInterval = 1.5,
 	__State = null,
 
 	function reset()
@@ -103,7 +103,7 @@
 			return false;
 
 		local actionState = state.getCurrentActionState();
-		if (actionState != null && actionState != ::Const.Tactical.ActionState.SkillSelected)
+		if (actionState != null && actionState != ::Const.Tactical.ActionState.SkillSelected && actionState != ::Const.Tactical.ActionState.ComputePath && actionState != ::Const.Tactical.ActionState.TravelPath)
 			return false;
 
 		if (::Time.hasEventScheduled(::TimeUnit.Virtual))
@@ -112,7 +112,7 @@
 		return true;
 	}
 
-	function getActivePlayerEntity()
+	function getActivePlayerEntity( _allowTravelling = false )
 	{
 		if (!("TurnSequenceBar" in ::Tactical) || ::Tactical.TurnSequenceBar == null)
 			return null;
@@ -121,7 +121,9 @@
 		if (active == null || !active.isAlive() || !active.isPlacedOnMap() || !active.isPlayerControlled())
 			return null;
 
-		if (::Tactical.getNavigator().isTravelling(active) || active.isPlayingRenderAnimation() || active.getSkills().isBusy())
+		if (!_allowTravelling && ::Tactical.getNavigator().isTravelling(active))
+			return null;
+		if (active.isPlayingRenderAnimation() || active.getSkills().isBusy())
 			return null;
 
 		return active;
@@ -185,9 +187,15 @@
 			else if (combatInfo != null)
 			{
 				local useHead = (combatInfo.HeadChance > 50);
-				local hasArmor = useHead ? combatInfo.HeadHasArmor : combatInfo.BodyHasArmor;
+				local hasArmor = combatInfo.IsDualBodyPart
+					? (useHead ? (combatInfo.HeadHasArmor || combatInfo.HeadSecHasArmor) : (combatInfo.BodyHasArmor || combatInfo.BodySecHasArmor))
+					: (useHead ? combatInfo.HeadHasArmor : combatInfo.BodyHasArmor);
 				if (hasArmor)
-					armorDmgPct = useHead ? combatInfo.HeadRemArmorPct : combatInfo.BodyRemArmorPct;
+				{
+					armorDmgPct = combatInfo.IsDualBodyPart
+						? (useHead ? combatInfo.HeadCombinedRemArmorPct : combatInfo.BodyCombinedRemArmorPct)
+						: (useHead ? combatInfo.HeadRemArmorPct : combatInfo.BodyRemArmorPct);
+				}
 
 				local rawRemHp = useHead ? combatInfo.HeadRawRemHpPct : combatInfo.BodyRawRemHpPct;
 				hpLethal = (rawRemHp >= 100);
@@ -360,12 +368,10 @@
 
 	function makeRgbColor( _r, _g, _b )
 	{
-		local c = ::createColor("#ffffff");
-		c.R = ::Math.clamp(::Math.round(_r), 0, 255);
-		c.G = ::Math.clamp(::Math.round(_g), 0, 255);
-		c.B = ::Math.clamp(::Math.round(_b), 0, 255);
-		c.A = 255;
-		return c;
+		local r = ::Math.clamp(::Math.round(_r), 0, 255);
+		local g = ::Math.clamp(::Math.round(_g), 0, 255);
+		local b = ::Math.clamp(::Math.round(_b), 0, 255);
+		return ::createColor(format("#%02x%02x%02x", r, g, b));
 	}
 
 	function makeDefaultYellowBlinkStyle()
@@ -398,8 +404,16 @@
 			return this.makeDefaultYellowBlinkStyle();
 
 		local useHead = (info.HeadChance > 50);
-		local hasArmor = useHead ? info.HeadHasArmor : info.BodyHasArmor;
-		local remArmorPct = hasArmor ? (useHead ? info.HeadRemArmorPct : info.BodyRemArmorPct) : 0;
+		local remArmorPct = 0;
+		if (info.IsDualBodyPart)
+		{
+			remArmorPct = useHead ? info.HeadCombinedRemArmorPct : info.BodyCombinedRemArmorPct;
+		}
+		else
+		{
+			local hasArmor = useHead ? info.HeadHasArmor : info.BodyHasArmor;
+			remArmorPct = hasArmor ? (useHead ? info.HeadRemArmorPct : info.BodyRemArmorPct) : 0;
+		}
 		local rawRemHpPct = useHead ? info.HeadRawRemHpPct : info.BodyRawRemHpPct;
 		local avgKills = useHead ? info.HeadAvgKills : info.BodyAvgKills;
 
@@ -718,7 +732,40 @@
 		}
 	}
 
-	// ---- Skill Preview & Execution ----
+	// ---- Skill Priming, Preview & Execution ----
+
+	// Prime (select) a targeted ability just as if the player clicked its skill icon in the bottom bar,
+	// without toggling it off if it is already selected.
+	function primeSkill( _activeEntity, _skill )
+	{
+		if (_activeEntity == null || _skill == null || _skill.isGarbage())
+			return false;
+		if (!_skill.isTargeted() || !_skill.isUsable() || !_skill.isAffordable())
+			return false;
+		if (!::Tactical.isActive() || !("State" in ::Tactical) || ::Tactical.State == null)
+			return false;
+
+		local state = ::Tactical.State;
+		if (state.isBattleEnded() || state.isInCharacterScreen() || state.isInLoadingScreen() || state.isInputLocked() || state.isPaused())
+			return false;
+
+		local actionState = state.getCurrentActionState();
+		if (actionState == ::Const.Tactical.ActionState.TravelPath || actionState == ::Const.Tactical.ActionState.ExecuteSkill)
+			return false;
+
+		if (this.__State != null && this.__State.HoveredBarSkillID != null)
+		{
+			this.__State.HoveredBarSkillID = null;
+			if ("HitchanceOverlay" in ::QoLCollection)
+				::QoLCollection.HitchanceOverlay.clearHoveredBarSkill();
+		}
+
+		if (actionState == ::Const.Tactical.ActionState.SkillSelected && state.getSelectedSkillID() == _skill.getID())
+			return true;
+
+		state.setActionStateBySkill(_activeEntity, _skill);
+		return (state.getCurrentActionState() == ::Const.Tactical.ActionState.SkillSelected && state.getSelectedSkillID() == _skill.getID());
+	}
 
 	function previewAction( _activeEntity, _skillId, _tileX, _tileY )
 	{
@@ -756,26 +803,42 @@
 
 		if ("HitchanceOverlay" in ::QoLCollection)
 		{
-			::QoLCollection.HitchanceOverlay.setPreviewSkill(skill, targetTile, affectedTiles);
+			local state = ::Tactical.State;
+			local isPrimedSame = (state != null && state.getCurrentActionState() == ::Const.Tactical.ActionState.SkillSelected && state.getSelectedSkillID() == skill.getID());
+			// When primed for a single-target skill, keep HitchanceOverlay in 'selected' mode so ALL
+			// targetable enemies show updated hit chances & bar previews; for AOE skills, preview all splash tiles.
+			if (!isPrimedSame || affectedTiles.len() > 1)
+			{
+				::QoLCollection.HitchanceOverlay.setPreviewSkill(skill, targetTile, affectedTiles);
+			}
+			else
+			{
+				::QoLCollection.HitchanceOverlay.clearPreviewSkill();
+				::QoLCollection.HitchanceOverlay.markDirty(true);
+				::QoLCollection.HitchanceOverlay.onFrame();
+			}
 		}
 
 		return affectedTiles;
 	}
 
-	function clearPreview()
+	function clearPreview( _refreshOverlay = true )
 	{
 		if (this.__State == null)
 			return;
 
 		local s = this.__State;
-		local isIdle = (::Tactical.isActive() && ("State" in ::Tactical) && ::Tactical.State != null && ::Tactical.State.getCurrentActionState() == null);
+		local isTacticalActive = ::Tactical.isActive() && ("State" in ::Tactical) && ::Tactical.State != null;
+		local isIdle = isTacticalActive && (::Tactical.State.getCurrentActionState() == null);
 
+		// Always clear portrait target overlay icons (onTargetDeselected only clears overlay icons,
+		// preserving any primed SkillSelected range highlights).
 		if (s.PreviewSkill != null && !s.PreviewSkill.isNull())
 		{
-			if (isIdle)
+			if (isTacticalActive)
 				s.PreviewSkill.get().onTargetDeselected();
 		}
-		else if (s.IsPreviewActive && isIdle)
+		else if (s.IsPreviewActive && isTacticalActive)
 		{
 			::Tactical.getHighlighter().clearOverlayIcons();
 		}
@@ -795,7 +858,9 @@
 
 		if ("HitchanceOverlay" in ::QoLCollection)
 		{
-			::QoLCollection.HitchanceOverlay.clearPreviewSkill();
+			local cleared = ::QoLCollection.HitchanceOverlay.clearPreviewSkill();
+			if (_refreshOverlay && cleared && isTacticalActive)
+				::QoLCollection.HitchanceOverlay.onFrame();
 		}
 	}
 
@@ -1037,17 +1102,23 @@
 		{
 			if (s.IsVisible || s.IsPreviewActive)
 				this.clear();
-			else if (s.SelectedHoverKey == null && s.BlinkTargetIDs.len() > 0)
+			else if (s.SelectedHoverKey == null && s.BlinkTargetIDs.len() > 0 && !::QoLCollection.OneClick.isClickPopupOpen())
 				this.stopBlinking();
 			this.updateBlink();
 			return;
 		}
 
-		local active = this.getActivePlayerEntity();
+		local active = this.getActivePlayerEntity(true);
 		if (active == null)
 		{
 			if (s.IsVisible || s.IsPreviewActive || s.BlinkTargetIDs.len() > 0)
 				this.clear();
+			return;
+		}
+
+		// While the active player is walking between tiles, keep existing columns steady instead of blinking off
+		if (::Tactical.getNavigator().isTravelling(active))
+		{
 			return;
 		}
 
@@ -1077,7 +1148,7 @@
 			return;
 
 		this.stopBlinking();
-		this.clearPreview();
+		this.clearPreview(false);
 
 		local s = this.__State;
 		s.IsListHovered = false;
@@ -1135,6 +1206,7 @@
 		{
 			this.updateBattlefieldTargetHover();
 		}
+		this.updateSelectedSkillTargetHover();
 	}
 
 	function onRowHoverEnter( _data )
@@ -1146,10 +1218,17 @@
 		if (active == null)
 			return;
 
+		local skill = active.getSkills().getSkillByID(_data.skillId);
+		if (skill == null || skill.isGarbage())
+			return;
+
+		// Prime the ability (same effect as clicking its icon) so hit chances update across
+		// all targets and clicking any valid battlefield target immediately executes it.
+		this.primeSkill(active, skill);
+
 		local s = this.__State;
 		s.HoveredRowKey = ("rowKey" in _data) ? _data.rowKey : null;
 		local affectedTiles = this.previewAction(active, _data.skillId, _data.tileX, _data.tileY);
-		local skill = active.getSkills().getSkillByID(_data.skillId);
 
 		// Collect ALL actors hit by this ability (single target or full AOE) with damage-encoded blink colors
 		local blinkIds = [];

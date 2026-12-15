@@ -41,19 +41,30 @@ character's turn, displays a vertical list of clickable target portraits
 directly above each usable targeted ability icon in the bottom skill bar (above
 the turn order row):
 
-- **One-Click Execution**: Clicking any target portrait above an ability icon
-  executes that ability on that target immediately.
+- **One-Click Execution & Hover Priming**: Clicking any target portrait above an
+  ability icon executes that ability on that target immediately. Hovering over a
+  target portrait also **primes** (selects) that ability just as if its skill
+  icon were clicked, updating hit chances and bar previews across all enemies so
+  you can immediately click any valid target on the battlefield to use it.
 - **Hover Previews & Damage-Encoded Target Blink**: Hovering a target portrait
   above an ability—or hovering an enemy on the battlefield with an attack
-  selected—previews the ability (AP/Fatigue, AOE/LOF icons, far-left tooltip,
-  enemy hit-chance overlay, and blinking damage preview on the target's
+  selected—previews the ability (AP/Fatigue, AOE/LOF icons, bottom-right skill
+  tooltip, enemy hit-chance overlay, and damage preview on the target's
   armor/health bars) and continuously blinks every hit target (including all
   AOE targets) in a color encoding expected damage on the more likely hit
-  location (head or body): **light grey** (light armor damage), **dark grey**
-  (`>50%` remaining armor), **light red** (light health damage), **dark red**
-  (`>50%` remaining health), **black** (lethal), or a proportional blend when
-  both armor and health take significant damage. Non-damaging abilities blink
-  yellow.
+  location (head or body, or both combined for Split Man): **light grey** (light
+  armor damage), **dark grey** (`>50%` remaining armor), **light red** (light
+  health damage), **dark red** (`>50%` remaining health), **black** (lethal), or
+  a proportional blend when both armor and health take significant damage.
+  Non-damaging abilities blink yellow.
+- **Click-to-Open Target Ability Popup**: Clicking directly on an enemy, ally,
+  or the active character themselves before priming any ability (while idle or
+  previewing a movement path) pops up a compact ability menu right where you
+  clicked showing all usable attacks (on enemies), ally-targeting abilities (on
+  allies), or self-targeting abilities and bag weapon swaps (on the acting
+  character). Hovering an icon previews damage on the target's bars and blinks
+  hit targets in damage-encoded colors; clicking executes immediately, and
+  right-clicking or clicking empty ground dismisses the popup.
 - **Clean Full-Portrait Hit Chance**: Targets above each ability are ordered
   with the highest hit chance closest to the ability icon, displaying a large,
   backgroundless hit chance (or yellow status chance) across the entire target
@@ -92,8 +103,10 @@ effects.
 
 ## Tactical Status Icons & Turn Order
 
-Displays a compact strip of tactical combat indicators directly on every visible
-character on the battlefield (inspired by Unrecognized UI and Turn Order Numbers):
+Optional (off by default; toggleable via MSU mod options **Show Tactical Status
+& Turn Order Strip**). Displays a compact strip of tactical combat indicators
+directly on every visible character on the battlefield (inspired by Unrecognized
+UI and Turn Order Numbers):
 
 - **Turn Order Number**: Shown in yellow as the first element of the strip (`1`,
   `2`, `3`, etc. for remaining turns in the current round, or a dimmed `–` once
@@ -107,32 +120,37 @@ character on the battlefield (inspired by Unrecognized UI and Turn Order Numbers
   character's head or in a vertical column to their left, adjust icon scale and
   opacity, or toggle the overlay off.
 
-## Morale-Flag Health & Armor Bars
+## Morale-Flag Health Blocks & Armor Bars
 
-Displays a compact, backgroundless square directly above each visible
-character's morale flag (matching the width of the morale flag and scaling with
-camera zoom):
+Displays compact, backgroundless chunked health blocks and armor bars directly
+above each visible character's morale flag (matching the width of the morale
+flag and scaling with camera zoom):
 
-- **Square Stacked Bars**: Three equal-width bars stacked into a square with no
-  background — **Head Armor** (top, light silver), **Body Armor** (middle,
-  steel grey), and **Health** (bottom, red).
-- **Configurable Opacity**: Defaults to `30%` opacity and can be toggled or
-  adjusted via MSU mod options (**Compact Health & Armor Bars Above Morale Flag**
-  and **Morale Flag Health & Armor Bars Opacity**).
-- **Blinking Damage Preview**: When an attack targets or can hit an enemy
-  (default slot 1 attack, hovered/selected skill, or hovered target portrait),
-  the expected amount of armor and health removed blinks directly on the
-  corresponding armor and health bars.
-- **Injury Icon**: When a character has any active combat injury, its injury
-  icon is displayed right next to the health bar on the side away from where the
-  character is facing (left for allies facing right, right for enemies facing
-  left).
-- **Bleeding Drip Effect**: When a character is bleeding, a subtle animated
-  crimson drip effect descends from the health bar.
+- **Chunked Health & Armor Blocks Overflowing Upward**: Health, **Body Armor**
+  (steel grey), and **Head Armor** (light silver) are all displayed as discrete
+  blocks of `40` points each (configurable via **Bar Block Size (HP / Armor)**),
+  3 blocks per row, with any remainder below the block size shown as a separate
+  smaller block. Large health or armor pools overflow upward across multiple
+  rows (for example, 5 rows for Unholds), while zero armor takes no space.
+- **Configurable Opacity (65% Default)**: Defaults to `65%` opacity (shared by
+  the bars, injury icons, and optional turn order numbers) and can be toggled or
+  adjusted via MSU mod options.
+- **Damage Previews**: When an attack targets or can hit an enemy (default slot
+  1 attack, hovered/selected skill, or hovered target portrait), expected armor
+  damage blinks (`1.5s`) across the affected chunked head/body armor blocks and
+  expected health damage is highlighted steadily in black across the exact
+  chunked health blocks that would be removed. Dual-hit skills like **Split
+  Man** preview damage on both the head and body armor blocks along with the
+  combined primary + secondary HP damage.
+- **Injury & Bleeding Icon Column**: Active combat injuries and bleeding are
+  displayed as larger icons in a vertical column right beside the health bars
+  on the side away from where the character is facing (left side for players
+  and allies, right side for enemies).
 - **Optional Turn Order Numbers Above Bars**: Toggleable via MSU mod options
   (**Show Turn Order Numbers Above Health Bars**), displays each character's
   turn order number directly above their bars using the same font (`Cinzel-Bold`),
-  size scaling, colors, and waited `*` indicator as the Turn Order Numbers mod.
+  size scaling, colors (with a brown outline), and waited `*` indicator as the
+  Turn Order Numbers mod, and sharing the same opacity slider.
 
 ## Ended-Turn Character Grey Tint
 
@@ -140,12 +158,6 @@ Toggleable via MSU mod options (**Grey Tint Ended-Turn Characters**). Characters
 who have already ended their turn for the current round have their tactical map
 model slightly desaturated and dimmed grey so it is immediately clear who has
 already acted, automatically restoring to full color on the next round.
-
-## Extended Bandage Window (Hardened)
-
-When the Hardened overhaul mod is installed, bandages can treat fresh temporary
-injuries for **2 rounds** after they are received instead of 1 (granting 1
-additional turn to bandage fresh injuries). Toggleable via MSU mod options.
 
 ## Compatability
 

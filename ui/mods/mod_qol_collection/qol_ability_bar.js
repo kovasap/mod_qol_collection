@@ -104,6 +104,8 @@ QoL_AbilityBar.prototype.createSkillButton = function( _entityId, _tileX, _tileY
 	}
 
 	var hasHC = (_skill.hitchance !== null && _skill.hitchance !== undefined);
+	var hasStatus = (_skill.statusChance !== null && _skill.statusChance !== undefined);
+	var isCompact = (_skill.compact === true);
 	if (hasHC)
 	{
 		var hcBadge = $('<div class="qol-btn-hc"/>')
@@ -111,16 +113,22 @@ QoL_AbilityBar.prototype.createSkillButton = function( _entityId, _tileX, _tileY
 			.css('color', QoLCollection.getHitchanceColor(_skill.hitchance, false));
 		iconWrap.append(hcBadge);
 	}
+	else if (isCompact && hasStatus)
+	{
+		var stIconBadge = $('<div class="qol-btn-hc qol-btn-hc-status"/>')
+			.text(_skill.statusChance + '%');
+		iconWrap.append(stIconBadge);
+	}
 	btn.append(iconWrap);
 
-	var hasStatus = (_skill.statusChance !== null && _skill.statusChance !== undefined);
+	var showStatusRow = (hasStatus && !isCompact);
 	var hasDmg = (!hasStatus && _skill.dmgPreview !== null && _skill.dmgPreview !== undefined);
 	var hasKill = (_skill.killChance !== null && _skill.killChance !== undefined && _skill.killChance > 0);
-	if (hasStatus || hasDmg || hasKill)
+	if (showStatusRow || hasDmg || hasKill)
 	{
 		btn.addClass('qol-has-stats');
 		var stats = $('<div class="qol-btn-stats"/>');
-		if (hasStatus)
+		if (showStatusRow)
 		{
 			var statusBadge = $('<div class="qol-btn-status"/>')
 				.text(_skill.statusChance + '%');
@@ -201,8 +209,25 @@ QoL_AbilityBar.prototype.createSkillButton = function( _entityId, _tileX, _tileY
 		});
 	});
 
+	var pressedOnBtn = false;
+	var firedClick = false;
+	var triggerSkillClick = function()
+	{
+		if (firedClick)
+			return;
+		firedClick = true;
+		pressedOnBtn = false;
+		QoLCollection.hideTooltip();
+		self.mCallbacks.onSkillClicked({
+			skillId: _skill.id,
+			tileX: _tileX,
+			tileY: _tileY
+		});
+	};
+
 	btn.on('mouseleave.qol', function()
 	{
+		pressedOnBtn = false;
 		btn.removeClass('qol-is-hovered');
 		self.mCallbacks.onSkillHoverLeave({
 			skillId: _skill.id,
@@ -215,9 +240,22 @@ QoL_AbilityBar.prototype.createSkillButton = function( _entityId, _tileX, _tileY
 	{
 		if (_event.which === 1)
 		{
+			pressedOnBtn = true;
+			firedClick = false;
 			_event.preventDefault();
 			_event.stopPropagation();
 		}
+	});
+
+	btn.on('mouseup.qol', function( _event )
+	{
+		if (_event.which !== 1)
+			return;
+
+		_event.preventDefault();
+		_event.stopPropagation();
+		if (pressedOnBtn)
+			triggerSkillClick();
 	});
 
 	btn.on('click.qol', function( _event )
@@ -227,12 +265,7 @@ QoL_AbilityBar.prototype.createSkillButton = function( _entityId, _tileX, _tileY
 
 		_event.preventDefault();
 		_event.stopPropagation();
-		QoLCollection.hideTooltip();
-		self.mCallbacks.onSkillClicked({
-			skillId: _skill.id,
-			tileX: _tileX,
-			tileY: _tileY
-		});
+		triggerSkillClick();
 	});
 
 	return btn;
@@ -279,8 +312,24 @@ QoL_AbilityBar.prototype.createSwapButton = function( _entityId, _swap )
 		});
 	});
 
+	var pressedOnSwap = false;
+	var firedSwap = false;
+	var triggerSwapClick = function()
+	{
+		if (firedSwap)
+			return;
+		firedSwap = true;
+		pressedOnSwap = false;
+		QoLCollection.hideTooltip();
+		self.mCallbacks.onSwapClicked({
+			instanceId: _swap.instanceId,
+			bagSlot: _swap.bagSlot
+		});
+	};
+
 	btn.on('mouseleave.qol', function()
 	{
+		pressedOnSwap = false;
 		btn.removeClass('qol-is-hovered');
 		self.mCallbacks.onSwapHoverLeave();
 	});
@@ -289,9 +338,22 @@ QoL_AbilityBar.prototype.createSwapButton = function( _entityId, _swap )
 	{
 		if (_event.which === 1)
 		{
+			pressedOnSwap = true;
+			firedSwap = false;
 			_event.preventDefault();
 			_event.stopPropagation();
 		}
+	});
+
+	btn.on('mouseup.qol', function( _event )
+	{
+		if (_event.which !== 1)
+			return;
+
+		_event.preventDefault();
+		_event.stopPropagation();
+		if (pressedOnSwap)
+			triggerSwapClick();
 	});
 
 	btn.on('click.qol', function( _event )
@@ -301,11 +363,7 @@ QoL_AbilityBar.prototype.createSwapButton = function( _entityId, _swap )
 
 		_event.preventDefault();
 		_event.stopPropagation();
-		QoLCollection.hideTooltip();
-		self.mCallbacks.onSwapClicked({
-			instanceId: _swap.instanceId,
-			bagSlot: _swap.bagSlot
-		});
+		triggerSwapClick();
 	});
 
 	return btn;
@@ -408,6 +466,16 @@ QoL_AbilityBar.prototype.createMenuElement = function( _data )
 		_event.stopPropagation();
 	});
 
+	bar.on('mouseup.qol', function( _event )
+	{
+		_event.stopPropagation();
+	});
+
+	bar.on('click.qol', function( _event )
+	{
+		_event.stopPropagation();
+	});
+
 	bar.on('contextmenu.qol', function( _event )
 	{
 		_event.preventDefault();
@@ -415,7 +483,10 @@ QoL_AbilityBar.prototype.createMenuElement = function( _data )
 		QoLCollection.hideTooltip();
 		bar.removeClass('qol-menu-hovered');
 		self.mHoveredMenuId = null;
-		self.mCallbacks.onBarMouseLeave();
+		if (_data.isClickPopup === true && self.mCallbacks.onPopupDismiss)
+			self.mCallbacks.onPopupDismiss();
+		else
+			self.mCallbacks.onBarMouseLeave();
 		return false;
 	});
 
@@ -529,24 +600,41 @@ QoL_AbilityBar.prototype.layoutMenus = function()
 		if (menu.data && menu.data.avoidChars === true)
 			avoidChars = true;
 
-		var effScale = this.getEffectiveScale(menu.scale, anchor);
+		var isClickPopup = (menu.data && menu.data.isClickPopup === true);
+		var effScale = isClickPopup ? menu.scale : this.getEffectiveScale(menu.scale, anchor);
 		this.applyMenuScaleCSS(menu.el, effScale);
 
 		barW = menu.el.outerWidth() * effScale;
 		barH = menu.el.outerHeight() * effScale;
 
-		tileX = centerX + anchor.x;
-		tileY = centerY + anchor.y;
-		userOffX = (anchor.userOffsetX !== undefined && anchor.userOffsetX !== null) ? anchor.userOffsetX : 0;
-		userOffY = (anchor.userOffsetY !== undefined && anchor.userOffsetY !== null) ? anchor.userOffsetY : 0;
-
-		idealLeft = tileX - (barW / 2) + userOffX;
-		idealTop = tileY + anchor.offsetDown + userOffY;
-
-		// Flip above the tile center if default placement would collide with the bottom HUD
-		if (userOffY >= 0 && idealTop + barH > bottomSafeY)
+		if (isClickPopup && menu.data.clickX !== undefined && menu.data.clickY !== undefined)
 		{
-			idealTop = tileY - anchor.offsetUp - barH - userOffY;
+			tileX = menu.data.clickX * containerW;
+			tileY = menu.data.clickY * containerH;
+			userOffX = 0;
+			userOffY = 0;
+			idealLeft = tileX - (barW / 2);
+			idealTop = tileY + 8;
+			if (idealTop + barH > bottomSafeY)
+			{
+				idealTop = tileY - barH - 8;
+			}
+		}
+		else
+		{
+			tileX = centerX + anchor.x;
+			tileY = centerY + anchor.y;
+			userOffX = (anchor.userOffsetX !== undefined && anchor.userOffsetX !== null) ? anchor.userOffsetX : 0;
+			userOffY = (anchor.userOffsetY !== undefined && anchor.userOffsetY !== null) ? anchor.userOffsetY : 0;
+
+			idealLeft = tileX - (barW / 2) + userOffX;
+			idealTop = tileY + anchor.offsetDown + userOffY;
+
+			// Flip above the tile center if default placement would collide with the bottom HUD
+			if (userOffY >= 0 && idealTop + barH > bottomSafeY)
+			{
+				idealTop = tileY - anchor.offsetUp - barH - userOffY;
+			}
 		}
 
 		var box = {
@@ -559,7 +647,7 @@ QoL_AbilityBar.prototype.layoutMenus = function()
 			tileY: tileY + userOffY,
 			idealLeft: idealLeft,
 			idealTop: idealTop,
-			locked: false
+			locked: isClickPopup
 		};
 
 		isHovered = (menu.id === this.mHoveredMenuId);

@@ -9,6 +9,11 @@
 		::QoLCollection.OneClick.onBarMouseLeave();
 	}}.QoL_onBarMouseLeave;
 
+	q.QoL_onPopupDismiss <- { function QoL_onPopupDismiss()
+	{
+		::QoLCollection.OneClick.onPopupDismiss();
+	}}.QoL_onPopupDismiss;
+
 	q.QoL_onSkillHoverEnter <- { function QoL_onSkillHoverEnter( _data )
 	{
 		::QoLCollection.OneClick.onSkillHoverEnter(_data);
@@ -73,4 +78,10 @@
 	{
 		::QoLCollection.ActionList.onSkillBarHoverLeave(_data);
 	}}.QoL_onSkillBarHoverLeave;
+
+	q.QoL_requestMoraleBarsSync <- { function QoL_requestMoraleBarsSync()
+	{
+		if ("MoraleBars" in ::QoLCollection)
+			::QoLCollection.MoraleBars.onRequestSync();
+	}}.QoL_requestMoraleBarsSync;
 });

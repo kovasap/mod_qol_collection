@@ -23,7 +23,10 @@
 			LastCharRectsKey = null,		// Deduplication key for visible character screen rects
 			PreviewSkill = null,			// WeakTableRef to currently hovered skill
 			PreviewTile = null,				// Target tile of currently hovered skill
-			PreviewAffectedTiles = null		// Array of tiles affected by hovered skill (single or AOE)
+			PreviewAffectedTiles = null,	// Array of tiles affected by hovered skill (single or AOE)
+			ClickPopupTile = null,			// Tile currently showing a click-triggered ability popup
+			ClickPopupScreenX = null,		// Normalized [0..1] screen X of the click
+			ClickPopupScreenY = null		// Normalized [0..1] screen Y of the click
 		};
 	}
 
@@ -54,14 +57,13 @@
 		return this.__State != null && this.__State.IsBarHovered;
 	}
 
-	function canShowBar()
+	function isClickPopupOpen()
 	{
-		if (!::QoLCollection.getSetting("EnableOneClickAbilities"))
-			return false;
+		return this.__State != null && this.__State.ClickPopupTile != null && this.__State.IsVisible;
+	}
 
-		if (::QoLCollection.getSetting("EnableActionListMenu") == true)
-			return false;
-
+	function canShowClickPopup()
+	{
 		if (!::Tactical.isActive() || !("State" in ::Tactical) || ::Tactical.State == null)
 			return false;
 
@@ -69,22 +71,24 @@
 		if (state.isBattleEnded() || state.isInCharacterScreen() || state.isInLoadingScreen() || state.isInputLocked() || state.isInCameraMovementMode() || state.isPaused())
 			return false;
 
-		// Never render over pause menu, options menu, retreat/flee dialogs, etc.
 		if (state.m.MenuStack != null && state.m.MenuStack.hasBacksteps())
 			return false;
 
 		if (state.m.TacticalScreen == null || !state.m.TacticalScreen.isVisible())
 			return false;
 
-		// Never interfere with vanilla skill selection, movement path preview, or travel
 		if (state.getCurrentActionState() != null)
 			return false;
 
-		// Wait while delayed projectiles or skill animations are in progress
 		if (::Time.hasEventScheduled(::TimeUnit.Virtual))
 			return false;
 
 		return true;
+	}
+
+	function canShowBar()
+	{
+		return false;
 	}
 
 	function getActivePlayerEntity()
@@ -122,10 +126,8 @@
 		local f = 1.0 / (camera.Zoom * uiScale);
 		local levelDrop = _tile.Level > camera.Level ? (_tile.Level - camera.Level) * 40.0 : 0.0;
 
-		local offsetX = ::QoLCollection.getSetting("AbilityMenuOffsetX");
-		local offsetY = ::QoLCollection.getSetting("AbilityMenuOffsetY");
-		if (offsetX == null) offsetX = 0;
-		if (offsetY == null) offsetY = 0;
+		local offsetX = 0;
+		local offsetY = 0;
 
 		// Anchor center of tile; JS applies default offset + user configured offsetX/offsetY
 		// and handles overlap avoidance & viewport clamping.
@@ -145,17 +147,13 @@
 	{
 		local camera = ::Tactical.getCamera();
 		local pos = camera.getPos();
-		local offsetX = ::QoLCollection.getSetting("AbilityMenuOffsetX");
-		local offsetY = ::QoLCollection.getSetting("AbilityMenuOffsetY");
-		return format("%f,%f,%f,%i,%f,%i,%i",
-			pos.X, pos.Y, camera.Zoom, camera.Level, ::Settings.getVideoMode().UIScale,
-			offsetX == null ? 0 : offsetX.tointeger(),
-			offsetY == null ? 0 : offsetY.tointeger()
+		return format("%f,%f,%f,%i,%f,0,0",
+			pos.X, pos.Y, camera.Zoom, camera.Level, ::Settings.getVideoMode().UIScale
 		);
 	}
 
 	// Collect all active abilities usable directly on _tile (generic across vanilla, Reforged, Hardened, and any modded skills)
-	function collectAvailableSkills( _activeEntity, _tile )
+	function collectAvailableSkills( _activeEntity, _tile, _compact = false )
 	{
 		local ret = [];
 		local myTile = _activeEntity.getTile();
@@ -163,6 +161,7 @@
 		local isHiddenActor = !_tile.IsEmpty && _tile.IsOccupiedByActor && _tile.getEntity().isHiddenToPlayer();
 		local tileHasActor = !_tile.IsEmpty && _tile.IsOccupiedByActor && !isHiddenActor;
 		local tileEntity = tileHasActor ? _tile.getEntity() : null;
+		local isFriendlyTile = (tileEntity != null && (isSelfTile || tileEntity.isAlliedWith(_activeEntity)));
 
 		local activeSkills = _activeEntity.getSkills().queryActives();
 		foreach (skill in activeSkills)
@@ -186,6 +185,10 @@
 				if (isHiddenActor && skill.isTargetingActor())
 					continue;
 
+				// Do not show tile-targeted offensive attacks (e.g. Fire Handgonne, Fire Pot) on self or allies
+				if (_compact && isFriendlyTile && skill.isAttack())
+					continue;
+
 				// Match vanilla tactical_state.updateCursorAndTooltip actor check
 				if (skill.isTargetingActor() && !_tile.IsEmpty && !::isKindOf(_tile.getEntity(), "actor"))
 					continue;
@@ -204,8 +207,8 @@
 			local killChance = null;
 			local dmgPreview = null;
 			local statusChance = null;
-			local showApCost = ::QoLCollection.getSetting("ShowSkillAPCost") == true;
-			local showKill = ::QoLCollection.getSetting("ShowKillChance") == true;
+			local showApCost = false;
+			local showKill = false;
 			local isEnemyTarget = (skill.isTargeted() && tileEntity != null && tileEntity.isAlive() && tileEntity.isAttackable() && !tileEntity.isAlliedWith(_activeEntity));
 			if (isEnemyTarget)
 			{
@@ -213,47 +216,53 @@
 					hitchance = skill.getHitchance(tileEntity);
 
 				local statusInfo = ::QoLCollection.StatusChance.calculate(_activeEntity, skill, tileEntity, hitchance);
-				local combatInfo = ::QoLCollection.KillChance.calculate(_activeEntity, skill, tileEntity);
-
 				if (statusInfo != null)
 				{
 					statusChance = statusInfo.Chance;
-					if (combatInfo != null && showKill && combatInfo.Total > 0)
-						killChance = combatInfo.Total;
 				}
-				else if (combatInfo != null)
-				{
-					if (showKill && combatInfo.Total > 0)
-						killChance = combatInfo.Total;
 
-					dmgPreview = {
-						headChance = combatInfo.HeadChance,
-						curHpPct = combatInfo.CurHpPct,
-						bodyHasArmor = combatInfo.BodyHasArmor,
-						bodyCurArmorPct = combatInfo.BodyCurArmorPct,
-						bodyArmorPct = combatInfo.BodyArmorPct,
-						bodyArmorErr = combatInfo.BodyArmorErr,
-						bodyRemArmorPct = combatInfo.BodyRemArmorPct,
-						bodyRemArmorErr = combatInfo.BodyRemArmorErr,
-						bodyHpPct = combatInfo.BodyHpPct,
-						bodyHpErr = combatInfo.BodyHpErr,
-						bodyRawRemHpPct = combatInfo.BodyRawRemHpPct,
-						bodyRemHpErr = combatInfo.BodyRemHpErr,
-						bodyAvgKills = combatInfo.BodyAvgKills,
-						bodyGuaranteedKills = combatInfo.BodyGuaranteedKills,
-						headHasArmor = combatInfo.HeadHasArmor,
-						headCurArmorPct = combatInfo.HeadCurArmorPct,
-						headArmorPct = combatInfo.HeadArmorPct,
-						headArmorErr = combatInfo.HeadArmorErr,
-						headRemArmorPct = combatInfo.HeadRemArmorPct,
-						headRemArmorErr = combatInfo.HeadRemArmorErr,
-						headHpPct = combatInfo.HeadHpPct,
-						headHpErr = combatInfo.HeadHpErr,
-						headRawRemHpPct = combatInfo.HeadRawRemHpPct,
-						headRemHpErr = combatInfo.HeadRemHpErr,
-						headAvgKills = combatInfo.HeadAvgKills,
-						headGuaranteedKills = combatInfo.HeadGuaranteedKills
-					};
+				if (!_compact)
+				{
+					local combatInfo = ::QoLCollection.KillChance.calculate(_activeEntity, skill, tileEntity);
+					if (statusInfo != null)
+					{
+						if (combatInfo != null && showKill && combatInfo.Total > 0)
+							killChance = combatInfo.Total;
+					}
+					else if (combatInfo != null)
+					{
+						if (showKill && combatInfo.Total > 0)
+							killChance = combatInfo.Total;
+
+						dmgPreview = {
+							headChance = combatInfo.HeadChance,
+							curHpPct = combatInfo.CurHpPct,
+							bodyHasArmor = combatInfo.BodyHasArmor,
+							bodyCurArmorPct = combatInfo.BodyCurArmorPct,
+							bodyArmorPct = combatInfo.BodyArmorPct,
+							bodyArmorErr = combatInfo.BodyArmorErr,
+							bodyRemArmorPct = combatInfo.BodyRemArmorPct,
+							bodyRemArmorErr = combatInfo.BodyRemArmorErr,
+							bodyHpPct = combatInfo.BodyHpPct,
+							bodyHpErr = combatInfo.BodyHpErr,
+							bodyRawRemHpPct = combatInfo.BodyRawRemHpPct,
+							bodyRemHpErr = combatInfo.BodyRemHpErr,
+							bodyAvgKills = combatInfo.BodyAvgKills,
+							bodyGuaranteedKills = combatInfo.BodyGuaranteedKills,
+							headHasArmor = combatInfo.HeadHasArmor,
+							headCurArmorPct = combatInfo.HeadCurArmorPct,
+							headArmorPct = combatInfo.HeadArmorPct,
+							headArmorErr = combatInfo.HeadArmorErr,
+							headRemArmorPct = combatInfo.HeadRemArmorPct,
+							headRemArmorErr = combatInfo.HeadRemArmorErr,
+							headHpPct = combatInfo.HeadHpPct,
+							headHpErr = combatInfo.HeadHpErr,
+							headRawRemHpPct = combatInfo.HeadRawRemHpPct,
+							headRemHpErr = combatInfo.HeadRemHpErr,
+							headAvgKills = combatInfo.HeadAvgKills,
+							headGuaranteedKills = combatInfo.HeadGuaranteedKills
+						};
+					}
 				}
 			}
 
@@ -267,7 +276,8 @@
 				hitchance = hitchance,
 				killChance = killChance,
 				dmgPreview = dmgPreview,
-				statusChance = statusChance
+				statusChance = statusChance,
+				compact = _compact
 			});
 		}
 
@@ -275,11 +285,9 @@
 	}
 
 	// Collect swappable weapons / offhand items from the acting character's bag
-	function collectWeaponSwaps( _activeEntity )
+	function collectWeaponSwaps( _activeEntity, _ignoreSetting = false )
 	{
 		local ret = [];
-		if (!::QoLCollection.getSetting("ShowWeaponSwaps"))
-			return ret;
 
 		local charScreen = ::Tactical.State.m.CharacterScreen;
 		if (charScreen == null)
@@ -370,7 +378,7 @@
 	function collectMenus( _activeEntity )
 	{
 		local menus = [];
-		local alwaysShow = ::QoLCollection.getSetting("AlwaysShowAbilityMenus") == true;
+		local alwaysShow = false;
 		local s = this.__State;
 
 		if (alwaysShow)
@@ -457,18 +465,15 @@
 
 	function getMenuScale()
 	{
-		local val = ::QoLCollection.getSetting("AbilityMenuScale");
-		if (val == null)
-			return 1.0;
-		return ::Math.maxf(0.5, ::Math.minf(1.5, val.tofloat()));
+		return 1.0;
 	}
 
 	function buildMenusKey( _activeEntity, _menus )
 	{
-		local alwaysShow = ::QoLCollection.getSetting("AlwaysShowAbilityMenus") == true ? "1" : "0";
-		local showKill = ::QoLCollection.getSetting("ShowKillChance") == true ? "1" : "0";
-		local showAp = ::QoLCollection.getSetting("ShowSkillAPCost") == true ? "1" : "0";
-		local avoidChars = ::QoLCollection.getSetting("AvoidCharactersInMenuPlacement") == true ? "1" : "0";
+		local alwaysShow = "0";
+		local showKill = "0";
+		local showAp = "0";
+		local avoidChars = "1";
 		local opacity = this.getMenuOpacity();
 		local scale = this.getMenuScale();
 		local key = format("%s|%s|%s|%s|%.2f|%.2f|%i|%i|%i", alwaysShow, showKill, showAp, avoidChars, opacity, scale, _activeEntity.getID(), _activeEntity.getActionPoints(), _activeEntity.getFatigue());
@@ -511,7 +516,7 @@
 	{
 		local opacity = this.getMenuOpacity();
 		local scale = this.getMenuScale();
-		local avoidChars = ::QoLCollection.getSetting("AvoidCharactersInMenuPlacement") == true;
+		local avoidChars = true;
 		local ret = [];
 		foreach (m in _menus)
 		{
@@ -605,11 +610,206 @@
 		this.callJS("QoL_setAbilityMenus", this.buildMenusPayload(menus));
 	}
 
+	// Build a deduplication key for click-popup menu contents so background skill/UI updates
+	// never tear down and rebuild an unchanged popup while the player hovers its buttons.
+	function buildClickPopupKey( _activeEntity, _tile, _skills, _swaps )
+	{
+		local opacity = this.getMenuOpacity();
+		local key = format("C|%.2f|%i|%i|%i|%i", opacity, _activeEntity.getID(), _tile.ID, _activeEntity.getActionPoints(), _activeEntity.getFatigue());
+		foreach (sk in _skills)
+		{
+			key += ",S:" + sk.id + ":" + sk.apCost + ":" + sk.fatCost + ":" + (sk.hitchance == null ? "" : sk.hitchance) + ":" + (sk.statusChance == null ? "" : sk.statusChance);
+		}
+		foreach (w in _swaps)
+		{
+			key += ",W:" + w.instanceId + ":" + w.bagSlot + ":" + w.apCost + ":" + (w.isAffordable ? "1" : "0");
+		}
+		return key;
+	}
+
+	// Build & display a compact click-triggered ability popup at the clicked screen location
+	function openClickPopup( _activeEntity, _tile, _normX, _normY, _forceRebuild = true )
+	{
+		if (this.__State == null)
+			this.reset();
+
+		if (_activeEntity == null || _tile == null || !_tile.IsDiscovered)
+			return false;
+
+		local isSelfTile = _tile.isSameTileAs(_activeEntity.getTile());
+		local skills = this.collectAvailableSkills(_activeEntity, _tile, true);
+		local swaps = isSelfTile ? this.collectWeaponSwaps(_activeEntity, true) : [];
+
+		if (skills.len() == 0 && swaps.len() == 0)
+		{
+			this.clear();
+			return false;
+		}
+
+		local s = this.__State;
+		local popupKey = this.buildClickPopupKey(_activeEntity, _tile, skills, swaps);
+		if (!_forceRebuild && s.IsVisible && s.ClickPopupTile != null && s.ClickPopupTile.ID == _tile.ID && s.LastMenusKey == popupKey)
+		{
+			s.IsDirty = false;
+			s.LastComputeTime = ::Time.getRealTimeF();
+			return true;
+		}
+
+		this.clearPreview();
+
+		local samePopupTile = (s.IsVisible && s.ClickPopupTile != null && s.ClickPopupTile.ID == _tile.ID);
+		s.ClickPopupTile = _tile;
+		s.ClickPopupScreenX = _normX;
+		s.ClickPopupScreenY = _normY;
+		s.IsVisible = true;
+		if (!samePopupTile)
+		{
+			s.IsBarHovered = false;
+			s.HoveredTile = null;
+		}
+		s.AnchoredTiles = [_tile];
+		s.AnchoredEntityID = _activeEntity.getID();
+		s.LastMenusKey = popupKey;
+		s.IsDirty = false;
+		s.LastComputeTime = ::Time.getRealTimeF();
+
+		local payload = [{
+			id = "click_" + _tile.ID,
+			entityId = _activeEntity.getID(),
+			tileX = _tile.SquareCoords.X,
+			tileY = _tile.SquareCoords.Y,
+			isSelfTile = isSelfTile,
+			isClickPopup = true,
+			clickX = _normX,
+			clickY = _normY,
+			opacity = this.getMenuOpacity(),
+			scale = 0.88,
+			avoidChars = false,
+			anchor = this.getTileAnchorPosition(_tile),
+			skills = skills,
+			swaps = swaps
+		}];
+
+		this.callJS("QoL_setAbilityMenus", payload);
+		return true;
+	}
+
+	function refreshClickPopup( _forceRebuild = false )
+	{
+		if (this.__State == null || this.__State.ClickPopupTile == null)
+			return;
+
+		if (!this.canShowClickPopup())
+		{
+			this.clear();
+			return;
+		}
+
+		local active = this.getActivePlayerEntity();
+		if (active == null)
+		{
+			this.clear();
+			return;
+		}
+
+		local s = this.__State;
+		local tile = s.ClickPopupTile;
+		if (!tile.IsOccupiedByActor || tile.getEntity() == null || !tile.getEntity().isAlive() || tile.getEntity().isHiddenToPlayer())
+		{
+			this.clear();
+			return;
+		}
+
+		this.openClickPopup(active, tile, s.ClickPopupScreenX, s.ClickPopupScreenY, _forceRebuild);
+	}
+
+	// Intercept idle left-clicks on an enemy, ally, or the active character themselves to open
+	// a small ability popup right where the player clicked.
+	function onBattlefieldLeftClick( _mouseEvent )
+	{
+		if (this.__State == null)
+			this.reset();
+
+		if (::Cursor.isOverUI() || this.isBarHovered())
+			return false;
+
+		if (!::Tactical.isActive() || !("State" in ::Tactical) || ::Tactical.State == null)
+			return false;
+
+		local state = ::Tactical.State;
+		if (state.isBattleEnded() || state.isInCharacterScreen() || state.isInLoadingScreen() || state.isInputLocked() || state.isInCameraMovementMode() || state.isPaused() || state.wasInCameraMovementMode())
+			return false;
+
+		if (state.m.MenuStack != null && state.m.MenuStack.hasBacksteps())
+			return false;
+
+		if (::Time.hasEventScheduled(::TimeUnit.Virtual))
+			return false;
+
+		local actionState = state.getCurrentActionState();
+		if (actionState != null && actionState != ::Const.Tactical.ActionState.ComputePath)
+			return false;
+
+		local active = this.getActivePlayerEntity();
+		if (active == null)
+		{
+			if (this.__State.ClickPopupTile != null)
+				this.clear();
+			return false;
+		}
+
+		local tile = ::Tactical.getTile(::Tactical.screenToTile(_mouseEvent.getX(), _mouseEvent.getY()));
+		if (tile == null || !tile.IsDiscovered || !tile.IsOccupiedByActor)
+		{
+			// Clicking empty ground closes any open popup and lets normal movement run
+			if (this.__State.ClickPopupTile != null)
+				this.clear();
+			return false;
+		}
+
+		local target = tile.getEntity();
+		if (target == null || !target.isAlive() || target.isHiddenToPlayer())
+		{
+			if (this.__State.ClickPopupTile != null)
+				this.clear();
+			return false;
+		}
+
+		// Clicking the same character while its popup is already open toggles the popup closed
+		if (this.__State.ClickPopupTile != null && this.__State.ClickPopupTile.ID == tile.ID && this.__State.IsVisible)
+		{
+			this.clear();
+			return true;
+		}
+
+		local videoMode = ::Settings.getVideoMode();
+		local normX = _mouseEvent.getX().tofloat() / ::Math.maxf(1.0, videoMode.Width.tofloat());
+		local normY = _mouseEvent.getY().tofloat() / ::Math.maxf(1.0, videoMode.Height.tofloat());
+
+		// If a movement path preview was open, cancel it only if the clicked character has usable actions
+		if (actionState == ::Const.Tactical.ActionState.ComputePath)
+		{
+			local isSelfTile = tile.isSameTileAs(active.getTile());
+			local testSkills = this.collectAvailableSkills(active, tile, true);
+			local testSwaps = isSelfTile ? this.collectWeaponSwaps(active, true) : [];
+			if (testSkills.len() == 0 && testSwaps.len() == 0)
+				return false;
+
+			state.cancelEntityPath(active);
+		}
+
+		return this.openClickPopup(active, tile, normX, normY);
+	}
+
 	// Called from tactical_state.updateCursorAndTooltip on mouse movement
 	function onCursorUpdated()
 	{
 		if (this.__State == null)
 			this.reset();
+
+		// Keep a click-triggered popup open while the user moves the mouse around
+		if (this.__State.ClickPopupTile != null)
+			return;
 
 		if (!this.canShowBar())
 		{
@@ -621,7 +821,7 @@
 		if (this.__State.IsBarHovered)
 			return;
 
-		local alwaysShow = ::QoLCollection.getSetting("AlwaysShowAbilityMenus") == true;
+		local alwaysShow = false;
 		if (!alwaysShow && ::Cursor.isOverUI())
 		{
 			this.clear();
@@ -654,7 +854,6 @@
 		local camera = ::Tactical.getCamera();
 		local pos = camera.getPos();
 		local uiScale = ::Settings.getVideoMode().UIScale;
-		local nav = ::Tactical.getNavigator();
 
 		local key = format("%f,%f,%f,%i,%f", pos.X, pos.Y, camera.Zoom, camera.Level, uiScale);
 		local actors = [];
@@ -668,7 +867,7 @@
 				continue;
 
 			actors.push(actor);
-			key += "|" + actor.getID() + ":" + tile.ID + (nav.isTravelling(actor) ? "T" : "");
+			key += "|" + actor.getID() + ":" + tile.ID;
 		}
 
 		if (key == this.__State.LastCharRectsKey)
@@ -718,6 +917,37 @@
 		this.syncCharacterRects();
 
 		local s = this.__State;
+
+		// Click-triggered popup lifecycle: stay open until dismissed, entity changes, or target becomes invalid
+		if (s.ClickPopupTile != null)
+		{
+			if (!this.canShowClickPopup())
+			{
+				this.clear();
+				return;
+			}
+
+			local active = this.getActivePlayerEntity();
+			if (active == null || s.AnchoredEntityID != active.getID())
+			{
+				this.clear();
+				return;
+			}
+
+			local tile = s.ClickPopupTile;
+			if (!tile.IsOccupiedByActor || tile.getEntity() == null || !tile.getEntity().isAlive() || tile.getEntity().isHiddenToPlayer())
+			{
+				this.clear();
+				return;
+			}
+
+			if (s.IsDirty && ::Time.getRealTimeF() - s.LastComputeTime >= this.__RecomputeInterval)
+			{
+				this.refreshClickPopup(false);
+			}
+			return;
+		}
+
 		if (!this.canShowBar())
 		{
 			if (s.IsVisible || s.IsHoverPreviewActive)
@@ -741,7 +971,7 @@
 			return;
 		}
 
-		local alwaysShow = ::QoLCollection.getSetting("AlwaysShowAbilityMenus") == true;
+		local alwaysShow = false;
 		local now = ::Time.getRealTimeF();
 
 		if (alwaysShow)
@@ -948,6 +1178,10 @@
 			{
 				::Tactical.TurnSequenceBar.resetActiveEntityCostsPreview();
 			}
+			if ("ActionList" in ::QoLCollection)
+			{
+				::QoLCollection.ActionList.stopBlinking();
+			}
 		}
 
 		s.PreviewSkill = null;
@@ -956,7 +1190,9 @@
 
 		if ("HitchanceOverlay" in ::QoLCollection)
 		{
-			::QoLCollection.HitchanceOverlay.clearPreviewSkill();
+			local cleared = ::QoLCollection.HitchanceOverlay.clearPreviewSkill();
+			if (cleared && ::Tactical.isActive() && ("State" in ::Tactical) && ::Tactical.State != null)
+				::QoLCollection.HitchanceOverlay.onFrame();
 		}
 	}
 
@@ -974,12 +1210,20 @@
 		s.AnchoredEntityID = -1;
 		s.LastMenusKey = null;
 		s.LastPositionKey = null;
+		s.ClickPopupTile = null;
+		s.ClickPopupScreenX = null;
+		s.ClickPopupScreenY = null;
 
 		if (s.IsVisible)
 		{
 			s.IsVisible = false;
 			this.callJS("QoL_hideAbilityMenus", null);
 		}
+	}
+
+	function onPopupDismiss()
+	{
+		this.clear();
 	}
 
 	// ---- JS -> Squirrel Callbacks ----
@@ -1005,13 +1249,17 @@
 		this.__State.HoveredTile = null;
 		this.clearPreview();
 
+		// Keep a click-triggered popup open until explicitly dismissed or another action is taken
+		if (this.__State.ClickPopupTile != null)
+			return;
+
 		if (!this.canShowBar())
 		{
 			this.clear();
 			return;
 		}
 
-		local alwaysShow = ::QoLCollection.getSetting("AlwaysShowAbilityMenus") == true;
+		local alwaysShow = false;
 		if (!alwaysShow && ::Cursor.isOverUI())
 		{
 			this.clear();
@@ -1028,7 +1276,7 @@
 
 	function onSkillHoverEnter( _data )
 	{
-		if (_data == null || !this.canShowBar())
+		if (_data == null || (!this.canShowBar() && !this.isClickPopupOpen()))
 			return;
 
 		local active = this.getActivePlayerEntity();
@@ -1043,9 +1291,16 @@
 		if (skill.isTargeted() && (targetTile == null || !skill.isUsableOn(targetTile)))
 			return;
 
+		local s = this.__State;
+		if (s.IsHoverPreviewActive && s.PreviewSkill != null && !s.PreviewSkill.isNull() && s.PreviewSkill.get().getID() == skill.getID())
+		{
+			local sameTile = (s.PreviewTile == null && targetTile == null) || (s.PreviewTile != null && targetTile != null && s.PreviewTile.ID == targetTile.ID);
+			if (sameTile)
+				return;
+		}
+
 		this.clearPreview();
 
-		local s = this.__State;
 		s.PreviewSkill = ::WeakTableRef(skill);
 		s.PreviewTile = targetTile;
 		s.IsHoverPreviewActive = true;
@@ -1061,22 +1316,71 @@
 		{
 			affectedTiles = this.previewTargetSelection(skill, targetTile);
 		}
+		else if (!skill.isTargeted() && skill.isAttack())
+		{
+			local myTile = active.getTile();
+			if (myTile != null)
+			{
+				for (local d = 0; d < 6; ++d)
+				{
+					if (!myTile.hasNextTile(d))
+						continue;
+					local nextTile = myTile.getNextTile(d);
+					if (nextTile != null && nextTile.IsVisibleForPlayer && nextTile.IsOccupiedByActor && ::Math.abs(myTile.Level - nextTile.Level) <= 1)
+					{
+						affectedTiles.push(nextTile);
+					}
+				}
+			}
+		}
 		s.PreviewAffectedTiles = affectedTiles;
 
 		if ("HitchanceOverlay" in ::QoLCollection)
 		{
 			::QoLCollection.HitchanceOverlay.setPreviewSkill(skill, targetTile, affectedTiles);
 		}
+
+		// Blink hit targets in damage-encoded colors (matching skill-bar portrait hover)
+		if ("ActionList" in ::QoLCollection && affectedTiles.len() > 0)
+		{
+			local blinkIds = [];
+			local styleMap = {};
+			local seen = {};
+			foreach (t in affectedTiles)
+			{
+				if (t == null || !t.IsOccupiedByActor)
+					continue;
+				local hitActor = t.getEntity();
+				if (hitActor == null || !hitActor.isAlive() || !hitActor.isPlacedOnMap() || hitActor.isHiddenToPlayer())
+					continue;
+
+				local hid = hitActor.getID();
+				if (hid in seen)
+					continue;
+				seen[hid] <- true;
+				blinkIds.push(hid);
+				styleMap[hid] <- ::QoLCollection.ActionList.computeTargetBlinkStyle(active, skill, hitActor);
+			}
+			if (blinkIds.len() > 0)
+			{
+				::QoLCollection.ActionList.startBlinkTargets(blinkIds, true, styleMap);
+			}
+		}
 	}
 
 	function onSkillHoverLeave( _data )
 	{
+		if (this.__State != null && _data != null && ("skillId" in _data) && this.__State.PreviewSkill != null && !this.__State.PreviewSkill.isNull())
+		{
+			if (this.__State.PreviewSkill.get().getID() != _data.skillId)
+				return;
+		}
 		this.clearPreview();
 	}
 
 	function onSkillClicked( _data )
 	{
-		if (_data == null || !this.canShowBar())
+		if (_data == null || (!this.canShowBar() && !this.isClickPopupOpen() && !this.canShowClickPopup()))
 			return;
 
 		local active = this.getActivePlayerEntity();
@@ -1109,15 +1413,23 @@
 		state.executeEntitySkill(active, targetTile);
 
 		this.markDirty(true);
+		if ("ActionList" in ::QoLCollection)
+		{
+			::QoLCollection.ActionList.markDirty(true);
+		}
 		if ("HitchanceOverlay" in ::QoLCollection)
 		{
 			::QoLCollection.HitchanceOverlay.markDirty(true);
+		}
+		if ("StatusOverlay" in ::QoLCollection)
+		{
+			::QoLCollection.StatusOverlay.markDirty(true);
 		}
 	}
 
 	function onSwapHoverEnter( _data )
 	{
-		if (_data == null || !this.canShowBar())
+		if (_data == null || (!this.canShowBar() && !this.isClickPopupOpen()))
 			return;
 
 		local active = this.getActivePlayerEntity();
@@ -1142,9 +1454,10 @@
 
 	function onSwapClicked( _data )
 	{
-		if (_data == null || !this.canShowBar())
+		if (_data == null || (!this.canShowBar() && !this.isClickPopupOpen() && !this.canShowClickPopup()))
 			return;
 
+		local wasClickPopup = this.isClickPopupOpen();
 		local active = this.getActivePlayerEntity();
 		if (active == null)
 			return;
@@ -1195,12 +1508,19 @@
 			::QoLCollection.HitchanceOverlay.markDirty(true);
 			::QoLCollection.HitchanceOverlay.onFrame();
 		}
+		if ("ActionList" in ::QoLCollection)
+		{
+			::QoLCollection.ActionList.markDirty(true);
+		}
 
-		// Rebuild menus immediately with the updated weapons & skills
+		// Rebuild popup or menus immediately with the updated weapons & skills
 		this.markDirty(true);
 		if (active.isAlive() && active.isPlacedOnMap())
 		{
-			this.syncMenus(true);
+			if (wasClickPopup)
+				this.refreshClickPopup(true);
+			else
+				this.syncMenus(true);
 		}
 		else
 		{
@@ -1312,7 +1632,7 @@
 						}
 					}
 
-					if (killInfo != null && killInfo.Total > 0 && ::QoLCollection.getSetting("ShowKillChance") == true)
+					if (false && killInfo != null && killInfo.Total > 0)
 					{
 						local breakdown = "";
 						if (killInfo.HeadChance == 100)
@@ -1354,7 +1674,7 @@
 					local isAlly = aoeTarget.isAlliedWith(entity);
 					local color = isAlly ? ::Const.UI.Color.NegativeValue : ::Const.UI.Color.PositiveValue;
 					local prefix = isAlly ? "Ally! " : "";
-					local showKill = ::QoLCollection.getSetting("ShowKillChance") == true;
+					local showKill = false;
 					local killInfo = ::QoLCollection.KillChance.calculate(entity, skill, aoeTarget);
 					local killText = (showKill && killInfo != null) ? format(" ([color=%s]%i%%[/color] kill)", color, killInfo.Total) : "";
 

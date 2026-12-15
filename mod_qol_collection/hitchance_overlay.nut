@@ -19,6 +19,7 @@
 			LastComputeTime = -1.0,
 			LastPositionKey = null,
 			Entries = null,				// null when hidden; array of { ID, Hitchance, ArmorDmgPct, HpDmgPct, HpLethal, IsAlly, IsPreview }
+			HasDamagePreviews = false,
 			PreviewSkill = null,		// WeakTableRef to target-specific hovered skill, or null
 			PreviewTile = null,			// Target tile of target-specific hovered skill, or null
 			PreviewAffectedTiles = null,
@@ -59,7 +60,7 @@
 	function clearPreviewSkill()
 	{
 		if (this.__State == null)
-			return;
+			return false;
 
 		if (this.__State.PreviewSkill != null || this.__State.PreviewTile != null)
 		{
@@ -68,7 +69,9 @@
 			this.__State.PreviewAffectedTiles = null;
 			this.__State.LastKey = null;
 			this.__State.IsDirty = true;
+			return true;
 		}
+		return false;
 	}
 
 	function setHoveredBarSkill( _skillId )
@@ -136,8 +139,9 @@
 			s.Entries = null;
 			this.callJS("QoL_clearHitchanceLabels", null);
 		}
-		if ("MoraleBars" in ::QoLCollection)
+		if (s.HasDamagePreviews && ("MoraleBars" in ::QoLCollection))
 		{
+			s.HasDamagePreviews = false;
 			::QoLCollection.MoraleBars.setDamagePreviews(null);
 		}
 	}
@@ -254,11 +258,12 @@
 		return ret;
 	}
 
-	// Compute bar damage preview fractions (fraction of max head armor, body armor, and HP)
+	// Compute exact bar damage preview values (in actual head armor, body armor, and HP points)
 	// for whichever body part is more likely to be hit (body by default, head when HeadChance > 50).
+	// For dual-part attacks such as Split Man, previews BOTH head and body armor plus combined HP damage.
 	function computeBarDamagePreview( _activeEntity, _skill, _target, _showArmor, _showHp )
 	{
-		local ret = { HeadDmg = 0.0, BodyDmg = 0.0, HpDmg = 0.0, HpLethal = false };
+		local ret = { HeadDmgAbs = 0.0, BodyDmgAbs = 0.0, HpDmgAbs = 0.0, HpLethal = false };
 		if (!_showArmor && !_showHp)
 			return ret;
 
@@ -269,23 +274,43 @@
 		local useHead = (info.HeadChance > 50);
 		if (_showArmor)
 		{
-			if (useHead && info.HeadHasArmor && info.HeadArmorPct > 0)
-				ret.HeadDmg = info.HeadArmorPct.tofloat() / 100.0;
-			else if (!useHead && info.BodyHasArmor && info.BodyArmorPct > 0)
-				ret.BodyDmg = info.BodyArmorPct.tofloat() / 100.0;
+			if (info.IsDualBodyPart)
+			{
+				if (useHead)
+				{
+					if (info.HeadHasArmor && info.HeadAvgArmorDmg > 0.0)
+						ret.HeadDmgAbs = info.HeadAvgArmorDmg;
+					if (info.HeadSecHasArmor && info.HeadSecAvgArmorDmg > 0.0)
+						ret.BodyDmgAbs = info.HeadSecAvgArmorDmg;
+				}
+				else
+				{
+					if (info.BodyHasArmor && info.BodyAvgArmorDmg > 0.0)
+						ret.BodyDmgAbs = info.BodyAvgArmorDmg;
+					if (info.BodySecHasArmor && info.BodySecAvgArmorDmg > 0.0)
+						ret.HeadDmgAbs = info.BodySecAvgArmorDmg;
+				}
+			}
+			else
+			{
+				if (useHead && info.HeadHasArmor && info.HeadAvgArmorDmg > 0.0)
+					ret.HeadDmgAbs = info.HeadAvgArmorDmg;
+				else if (!useHead && info.BodyHasArmor && info.BodyAvgArmorDmg > 0.0)
+					ret.BodyDmgAbs = info.BodyAvgArmorDmg;
+			}
 		}
 		if (_showHp)
 		{
 			local rawRemHp = useHead ? info.HeadRawRemHpPct : info.BodyRawRemHpPct;
-			local maxHpPct = useHead ? info.HeadHpPct : info.BodyHpPct;
+			local avgHpDmg = useHead ? info.HeadAvgHpDmg : info.BodyAvgHpDmg;
 			if (rawRemHp >= 100)
 			{
 				ret.HpLethal = true;
-				ret.HpDmg = 1.0;
+				ret.HpDmgAbs = _target.getHitpoints().tofloat();
 			}
-			else if (maxHpPct > 0)
+			else if (avgHpDmg > 0.0)
 			{
-				ret.HpDmg = maxHpPct.tofloat() / 100.0;
+				ret.HpDmgAbs = avgHpDmg;
 			}
 		}
 		return ret;
@@ -298,25 +323,36 @@
 
 		if (_entries == null || _entries.len() == 0)
 		{
-			::QoLCollection.MoraleBars.setDamagePreviews(null);
+			if (this.__State != null && this.__State.HasDamagePreviews)
+			{
+				this.__State.HasDamagePreviews = false;
+				::QoLCollection.MoraleBars.setDamagePreviews(null);
+			}
 			return;
 		}
 
 		local previews = {};
 		foreach (entry in _entries)
 		{
-			if (entry.HeadDmg > 0.0 || entry.BodyDmg > 0.0 || entry.HpDmg > 0.0 || entry.HpLethal)
+			if (entry.HeadDmgAbs > 0.0 || entry.BodyDmgAbs > 0.0 || entry.HpDmgAbs > 0.0 || entry.HpLethal)
 			{
 				previews[entry.ID] <- {
-					headDmg = entry.HeadDmg,
-					bodyDmg = entry.BodyDmg,
-					hpDmg = entry.HpDmg,
+					headDmgAbs = entry.HeadDmgAbs,
+					bodyDmgAbs = entry.BodyDmgAbs,
+					hpDmgAbs = entry.HpDmgAbs,
 					hpLethal = entry.HpLethal
 				};
 			}
 		}
 
-		::QoLCollection.MoraleBars.setDamagePreviews(previews.len() > 0 ? previews : null);
+		local hasPreviews = previews.len() > 0;
+		if (this.__State != null)
+		{
+			if (!hasPreviews && !this.__State.HasDamagePreviews)
+				return;
+			this.__State.HasDamagePreviews = hasPreviews;
+		}
+		::QoLCollection.MoraleBars.setDamagePreviews(hasPreviews ? previews : null);
 	}
 
 	// Target-specific preview (hovering a target portrait above a skill or hovering a tile bar ability)
@@ -357,15 +393,15 @@
 
 			local hc = (_showHC && usesHC) ? _skill.getHitchance(target) : null;
 			local dmg = this.computeBarDamagePreview(_activeEntity, _skill, target, _showArmor, _showHp);
-			if (hc == null && dmg.HeadDmg <= 0.0 && dmg.BodyDmg <= 0.0 && dmg.HpDmg <= 0.0 && !dmg.HpLethal)
+			if (hc == null && dmg.HeadDmgAbs <= 0.0 && dmg.BodyDmgAbs <= 0.0 && dmg.HpDmgAbs <= 0.0 && !dmg.HpLethal)
 				continue;
 
 			entries.push({
 				ID = id,
 				Hitchance = hc,
-				HeadDmg = dmg.HeadDmg,
-				BodyDmg = dmg.BodyDmg,
-				HpDmg = dmg.HpDmg,
+				HeadDmgAbs = dmg.HeadDmgAbs,
+				BodyDmgAbs = dmg.BodyDmgAbs,
+				HpDmgAbs = dmg.HpDmgAbs,
 				HpLethal = dmg.HpLethal,
 				IsAlly = target.isAlliedWith(_activeEntity),
 				IsPreview = true
@@ -407,15 +443,15 @@
 
 			local hc = (_showHC && usesHC) ? _skill.getHitchance(_enemy) : null;
 			local dmg = self.computeBarDamagePreview(_activeEntity, _skill, _enemy, _showArmor, _showHp);
-			if (hc == null && dmg.HeadDmg <= 0.0 && dmg.BodyDmg <= 0.0 && dmg.HpDmg <= 0.0 && !dmg.HpLethal)
+			if (hc == null && dmg.HeadDmgAbs <= 0.0 && dmg.BodyDmgAbs <= 0.0 && dmg.HpDmgAbs <= 0.0 && !dmg.HpLethal)
 				return;
 
 			entries.push({
 				ID = eid,
 				Hitchance = hc,
-				HeadDmg = dmg.HeadDmg,
-				BodyDmg = dmg.BodyDmg,
-				HpDmg = dmg.HpDmg,
+				HeadDmgAbs = dmg.HeadDmgAbs,
+				BodyDmgAbs = dmg.BodyDmgAbs,
+				HpDmgAbs = dmg.HpDmgAbs,
 				HpLethal = dmg.HpLethal,
 				IsAlly = false,
 				IsPreview = _isPreview
@@ -505,16 +541,16 @@
 		if (state.isBattleEnded() || state.isInCharacterScreen() || state.isInLoadingScreen())
 			return false;
 
-		// Show when idle OR when a skill is selected (via click or number key),
-		// but hide during movement path preview so ZOC movement previews stay clean.
+		// Show when idle, when a skill is selected, or keep steady while walking;
+		// hide only during movement path preview (ComputePath) so ZOC previews stay clean.
 		local actionState = state.getCurrentActionState();
-		if (actionState != null && actionState != ::Const.Tactical.ActionState.SkillSelected)
+		if (actionState != null && actionState != ::Const.Tactical.ActionState.SkillSelected && actionState != ::Const.Tactical.ActionState.TravelPath)
 			return false;
 
 		return true;
 	}
 
-	function getActivePlayerEntity()
+	function getActivePlayerEntity( _allowTravelling = false )
 	{
 		if (!("TurnSequenceBar" in ::Tactical) || ::Tactical.TurnSequenceBar == null)
 			return null;
@@ -523,7 +559,7 @@
 		if (active == null || !active.isAlive() || !active.isPlacedOnMap() || !active.isPlayerControlled())
 			return null;
 
-		if (::Tactical.getNavigator().isTravelling(active))
+		if (!_allowTravelling && ::Tactical.getNavigator().isTravelling(active))
 			return null;
 
 		return active;
@@ -540,17 +576,27 @@
 			return;
 		}
 
-		local active = this.getActivePlayerEntity();
+		local active = this.getActivePlayerEntity(true);
 		if (active == null)
 		{
 			this.clear();
 			return;
 		}
 
-		// When per-tile always-show ability menus are active (Action List disabled), those menus already show hit chances
-		if (!::QoLCollection.getSetting("EnableActionListMenu") && ::QoLCollection.getSetting("EnableOneClickAbilities") && ::QoLCollection.getSetting("AlwaysShowAbilityMenus"))
+		// While the active player is walking between tiles, keep existing labels smoothly positioned
+		// instead of clearing and blinking them away; recompute immediately on arrival.
+		if (::Tactical.getNavigator().isTravelling(active))
 		{
-			this.clear();
+			if (this.__State.Entries != null)
+			{
+				local camera = this.getCameraState();
+				local posKey = this.getPositionKey(camera);
+				if (posKey != this.__State.LastPositionKey)
+				{
+					this.__State.LastPositionKey = posKey;
+					this.callJS("QoL_updateHitchancePositions", this.buildPositionsUIData(this.__State.Entries, camera));
+				}
+			}
 			return;
 		}
 

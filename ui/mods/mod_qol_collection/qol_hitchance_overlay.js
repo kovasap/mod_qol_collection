@@ -10,7 +10,14 @@ var QoL_HitchanceOverlay = function()
 
 QoL_HitchanceOverlay.prototype.create = function( _parentDiv )
 {
-	this.mContainer = $('<div class="qol-hitchance-overlay"/>');
+	this.mContainer = $('<div class="qol-hitchance-overlay no-pointer-events"/>').css({
+		position: 'absolute',
+		top: '0px',
+		left: '0px',
+		width: '100%',
+		height: '100%',
+		'pointer-events': 'none'
+	});
 	_parentDiv.prepend(this.mContainer);
 };
 
@@ -26,7 +33,7 @@ QoL_HitchanceOverlay.prototype.destroy = function()
 
 QoL_HitchanceOverlay.prototype.createLabel = function( _id )
 {
-	var label = $('<div class="qol-hitchance-label"/>');
+	var label = $('<div class="qol-hitchance-label no-pointer-events"/>').css('pointer-events', 'none');
 	this.mContainer.append(label);
 	this.mLabels[_id] = label;
 	return label;
@@ -124,9 +131,12 @@ QoL_HitchanceOverlay.prototype.setLabels = function( _labels )
 			label.data('qol-sig', sig);
 			label.empty();
 
-			var hcLine = $('<div class="qol-hc-line"/>')
+			var hcLine = $('<div class="qol-hc-line no-pointer-events"/>')
 				.text(data.hitchance + '%')
-				.css('color', QoLCollection.getHitchanceColor(data.hitchance, isAlly));
+				.css({
+					color: QoLCollection.getHitchanceColor(data.hitchance, isAlly),
+					'pointer-events': 'none'
+				});
 			label.append(hcLine);
 			label.removeData('qol-size');
 		}

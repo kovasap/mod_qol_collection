@@ -12,35 +12,53 @@
 		}
 	}}.setDirty;
 
+	q.onMovementStart = @(__original) { function onMovementStart( _tile, _numTiles )
+	{
+		__original(_tile, _numTiles);
+		if (::Tactical.isActive())
+		{
+			::QoLCollection.EndedTurnTint.diagHook("actor.onMovementStart");
+			::QoLCollection.EndedTurnTint.diagMoveSnapshot("onMovementStart:postOrig", this.getName());
+			::QoLCollection.EndedTurnTint.ensureAllTinted(true, "actor.onMovementStart");
+		}
+	}}.onMovementStart;
+
+	q.onMovementStep = @(__original) { function onMovementStep( _tile, _levelDifference )
+	{
+		local ret = __original(_tile, _levelDifference);
+		if (::Tactical.isActive())
+		{
+			::QoLCollection.EndedTurnTint.diagHook("actor.onMovementStep");
+			::QoLCollection.EndedTurnTint.diagMoveSnapshot("onMovementStep:postOrig", this.getName());
+			::QoLCollection.EndedTurnTint.ensureAllTinted(true, "actor.onMovementStep");
+		}
+		return ret;
+	}}.onMovementStep;
+
 	q.onMovementFinish = @(__original) { function onMovementFinish( _tile )
 	{
 		__original(_tile);
 		if (::Tactical.isActive())
 		{
-			::QoLCollection.HitchanceOverlay.markDirty();
+			::QoLCollection.EndedTurnTint.diagHook("actor.onMovementFinish");
+			::QoLCollection.EndedTurnTint.diagMoveSnapshot("onMovementFinish:postOrig", this.getName());
+			::QoLCollection.EndedTurnTint.ensureAllTinted(true, "actor.onMovementFinish");
+			::QoLCollection.HitchanceOverlay.markDirty(true);
 			::QoLCollection.StatusOverlay.markDirty();
 			::QoLCollection.MoraleBars.markDirty();
 			::QoLCollection.OneClick.markDirty();
-			::QoLCollection.ActionList.markDirty();
+			::QoLCollection.ActionList.markDirty(true);
 		}
 	}}.onMovementFinish;
 
-	q.onAppearanceChanged = @(__original) { function onAppearanceChanged( _appearance, _setDirty = true )
+	q.onTurnEnd = @(__original) { function onTurnEnd()
 	{
-		local wasTinted = ::Tactical.isActive() && ::QoLCollection.EndedTurnTint.isTinted(this);
-		if (wasTinted)
+		__original();
+		if (::Tactical.isActive())
 		{
-			::QoLCollection.EndedTurnTint.restoreActor(this);
-			__original(_appearance, false);
-			if (this.isAlive() && this.isTurnDone() && ::QoLCollection.getSetting("TintEndedTurnCharacters") == true)
-				::QoLCollection.EndedTurnTint.applyTint(this);
-			if (_setDirty)
-				this.setDirty(true);
-			return;
+			::QoLCollection.EndedTurnTint.markDirty();
 		}
-
-		__original(_appearance, _setDirty);
-	}}.onAppearanceChanged;
+	}}.onTurnEnd;
 
 	q.onDamageReceived = @(__original) { function onDamageReceived( _attacker, _skill, _hitInfo )
 	{
@@ -68,7 +86,7 @@
 	{
 		if (::Tactical.isActive())
 		{
-			::QoLCollection.EndedTurnTint.restoreActor(this);
+			::QoLCollection.EndedTurnTint.restoreActor(this, "kill");
 			::QoLCollection.MoraleBars.markDirty(true);
 		}
 
@@ -79,7 +97,7 @@
 	{
 		if (::Tactical.isActive())
 		{
-			::QoLCollection.EndedTurnTint.restoreActor(this);
+			::QoLCollection.EndedTurnTint.restoreActor(this, "onDeath");
 			::QoLCollection.MoraleBars.markDirty(true);
 		}
 
@@ -118,4 +136,26 @@
 			__original(_skillId);
 		}}.HD_toggleHitchanceOverlay;
 	}
+});
+
+// Hook the entire actor inheritance tree for onAppearanceChanged so subclasses that override
+// Saturation/Brightness (e.g. bandit leaders, swordmasters, Reforged enemies) never strip the grey tint.
+::QoLCollection.HooksMod.hookTree("scripts/entity/tactical/actor", function(q) {
+	q.onAppearanceChanged = @(__original) { function onAppearanceChanged( _appearance, _setDirty = true )
+	{
+		local wasTinted = ::Tactical.isActive() && ::QoLCollection.EndedTurnTint.isTinted(this);
+		if (wasTinted)
+		{
+			::QoLCollection.EndedTurnTint.restoreActor(this, "onAppearanceChanged");
+			__original(_appearance, false);
+			local turnDone = (("IsTurnDone" in this.m) && this.m.IsTurnDone) || this.isTurnDone();
+			if (this.isAlive() && turnDone && ::QoLCollection.getSetting("TintEndedTurnCharacters") == true)
+				::QoLCollection.EndedTurnTint.applyTint(this);
+			if (_setDirty)
+				this.setDirty(true);
+			return;
+		}
+
+		__original(_appearance, _setDirty);
+	}}.onAppearanceChanged;
 });

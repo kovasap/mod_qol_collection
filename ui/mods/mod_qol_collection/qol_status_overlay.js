@@ -10,7 +10,7 @@ var QoL_StatusOverlay = function()
 
 QoL_StatusOverlay.prototype.create = function( _parentDiv )
 {
-	this.mContainer = $('<div class="qol-status-overlay"/>');
+	this.mContainer = $('<div class="qol-status-overlay no-pointer-events"/>').css('pointer-events', 'none');
 	_parentDiv.append(this.mContainer);
 };
 
