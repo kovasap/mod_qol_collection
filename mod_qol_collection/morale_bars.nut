@@ -180,6 +180,8 @@
 			LastContentKey = null,
 			LastPositionKey = null,
 			LastTurnOrderSig = null,
+			LastCamLevel = -999,
+			LastHideTrees = null,
 			TrackedActors = [],
 			WorldRenderedActors = {},
 			WorldBlinkSprites = [],
@@ -199,6 +201,8 @@
 		this.__State.LastContentKey = null;
 		this.__State.LastPositionKey = null;
 		this.__State.LastTurnOrderSig = null;
+		this.__State.LastCamLevel = -999;
+		this.__State.LastHideTrees = null;
 		this.__State.IsDirty = true;
 		this.__State.LastComputeTime = -1.0;
 		this.__LastHudLayoutKey = null;
@@ -998,6 +1002,124 @@
 		}
 	}
 
+	// Computes terrain height-level occlusion fraction [0.0 .. 1.0]:
+	//   1.0 = fully occluded (above active camera height slice, or behind a 2+ level cliff directly south)
+	//   0.35..0.78 = bottom portion of the bar UI clipped behind a taller southern ridge
+	function computeTerrainOcclusion( _tile, _camLevel, _facingRight )
+	{
+		if (_tile == null)
+			return 0.0;
+
+		// Above current camera elevation slice: hide bar UI behind sliced terrain
+		if (_tile.Level > _camLevel)
+			return 1.0;
+
+		local occ = 0.0;
+		local sTile = _tile.hasNextTile(::Const.Direction.S) ? _tile.getNextTile(::Const.Direction.S) : null;
+		if (sTile != null && sTile.Level <= _camLevel && sTile.Level > _tile.Level)
+		{
+			local delta = sTile.Level - _tile.Level;
+			if (delta >= 2)
+				return 1.0;
+			occ = ::Math.maxf(occ, 0.45);
+		}
+
+		// Side-south tile directly in front of the curved bars (SW for left-side bars, SE for right-side bars)
+		local sideDir = _facingRight ? ::Const.Direction.SW : ::Const.Direction.SE;
+		local sideTile = _tile.hasNextTile(sideDir) ? _tile.getNextTile(sideDir) : null;
+		if (sideTile != null && sideTile.Level <= _camLevel && sideTile.Level > _tile.Level)
+		{
+			local sDelta = sideTile.Level - _tile.Level;
+			occ = ::Math.maxf(occ, sDelta >= 2 ? 0.78 : 0.35);
+		}
+
+		// Two tiles south: a 2+ level taller cliff rises visually in front
+		if (sTile != null && sTile.hasNextTile(::Const.Direction.S))
+		{
+			local ssTile = sTile.getNextTile(::Const.Direction.S);
+			if (ssTile != null && ssTile.Level <= _camLevel && ssTile.Level >= _tile.Level + 2)
+			{
+				local ssDelta = ssTile.Level - _tile.Level;
+				occ = ::Math.maxf(occ, ssDelta >= 3 ? 1.0 : 0.40);
+			}
+		}
+
+		return occ;
+	}
+
+	function getTileFoliageStrength( _t, _allowTrees )
+	{
+		if (_t == null)
+			return 0.0;
+
+		local strength = 0.0;
+		if (_t.IsHidingEntity)
+			strength = 0.55;
+
+		if (!_t.IsEmpty && !_t.IsOccupiedByActor)
+		{
+			local obj = _t.getEntity();
+			if (obj != null)
+			{
+				local isTree = obj.hasSprite("top") || obj.hasSprite("middle");
+				if (isTree)
+				{
+					if (_allowTrees)
+						strength = ::Math.maxf(strength, obj.hasSprite("top") ? 1.0 : 0.85);
+				}
+				else if (("isBlockingSight" in obj) && obj.isBlockingSight())
+				{
+					strength = ::Math.maxf(strength, 0.75);
+				}
+			}
+		}
+
+		return strength;
+	}
+
+	// Computes foliage & map-object occlusion strength [0.0 .. 1.0] (respects Hide Trees toggle)
+	function computeFoliageOcclusion( _tile, _facingRight, _hideTrees )
+	{
+		if (_tile == null)
+			return 0.0;
+
+		local allowTrees = !_hideTrees;
+		local occ = 0.0;
+
+		// Standing inside hiding brush / tall reeds
+		if (_tile.IsHidingEntity)
+			occ = 0.45;
+
+		// Directly south tile
+		local sTile = _tile.hasNextTile(::Const.Direction.S) ? _tile.getNextTile(::Const.Direction.S) : null;
+		if (sTile != null && sTile.Level >= _tile.Level)
+		{
+			occ = ::Math.maxf(occ, this.getTileFoliageStrength(sTile, allowTrees));
+		}
+
+		// Side-south tile on the bar side (SW for left bars, SE for right bars)
+		local sideDir = _facingRight ? ::Const.Direction.SW : ::Const.Direction.SE;
+		local sideTile = _tile.hasNextTile(sideDir) ? _tile.getNextTile(sideDir) : null;
+		if (sideTile != null && sideTile.Level >= _tile.Level)
+		{
+			occ = ::Math.maxf(occ, this.getTileFoliageStrength(sideTile, allowTrees) * 0.90);
+		}
+
+		// Tall tree canopy 2 hexes south extends up over this tile
+		if (allowTrees && sTile != null && sTile.hasNextTile(::Const.Direction.S))
+		{
+			local ssTile = sTile.getNextTile(::Const.Direction.S);
+			if (ssTile != null && !ssTile.IsEmpty && !ssTile.IsOccupiedByActor && ssTile.Level >= _tile.Level)
+			{
+				local obj = ssTile.getEntity();
+				if (obj != null && obj.hasSprite("top"))
+					occ = ::Math.maxf(occ, 0.85);
+			}
+		}
+
+		return occ;
+	}
+
 	function onFrame()
 	{
 		if (this.__State == null)
@@ -1032,12 +1154,29 @@
 			local offsetX = this.getOffsetX();
 			local offsetY = this.getOffsetY();
 			local curvature = this.getCurvature();
+			local chunked = ::QoLCollection.getSetting("MoraleBarsChunked") != false;
+			local occludeTerrain = ::QoLCollection.getSetting("MoraleBarsOccludeByTerrain") == true;
+			local occludeFoliage = ::QoLCollection.getSetting("MoraleBarsOccludeByFoliage") == true;
 			local drawInWorld = ::QoLCollection.getSetting("MoraleBarsDrawBehindSprites") == true;
 			local showInjuries = ::QoLCollection.getSetting("MoraleBarsShowInjuriesColumn") != false;
 			local showEffects = ::QoLCollection.getSetting("MoraleBarsShowEffectsColumn") != false;
 			local showTurnOrder = this.isTurnOrderPersistentOn() || this.__TurnOrderHovered;
 			local showBarNotch = ::QoLCollection.getSetting("TurnOrderShowBarDot") != false;
 			local turnFontScale = this.getTurnOrderScale();
+			local hideTrees = ::Settings.getTempGameplaySettings().HideTrees == true;
+
+			if ((occludeTerrain && camera.Level != s.LastCamLevel) || (occludeFoliage && hideTrees != s.LastHideTrees))
+			{
+				s.LastCamLevel = camera.Level;
+				s.LastHideTrees = hideTrees;
+				s.IsDirty = true;
+				s.LastComputeTime = -1.0;
+			}
+			else
+			{
+				s.LastCamLevel = camera.Level;
+				s.LastHideTrees = hideTrees;
+			}
 
 			// Detect live changes to TurnSequenceBar.m.CurrentEntities (Wait, Wait Round, Adrenaline, Stagger, Summons, etc.)
 			if (showTurnOrder || showBarNotch)
@@ -1066,10 +1205,12 @@
 				local nextWorldActors = {};
 				local nextBlinkSprites = [];
 				local contentKey = format(
-					"%.2f|%.2f|%i|%.1f|%.1f|%.1f|%.2f|%i|%i|%i|%i|%i|%.2f",
+					"%.2f|%.2f|%i|%.1f|%.1f|%.1f|%.2f|%i|%i|%i|%i|%i|%i|%i|%i|%.2f|%i|%i",
 					opacity, iconsOpacity, arcCapacity, barLength, offsetX, offsetY, curvature,
+					chunked ? 1 : 0, occludeTerrain ? 1 : 0, occludeFoliage ? 1 : 0,
 					drawInWorld ? 1 : 0, showInjuries ? 1 : 0, showEffects ? 1 : 0,
-					showTurnOrder ? 1 : 0, showBarNotch ? 1 : 0, turnFontScale
+					showTurnOrder ? 1 : 0, showBarNotch ? 1 : 0, turnFontScale,
+					camera.Level, hideTrees ? 1 : 0
 				);
 				local posKey = format("%f,%f,%f,%i,%f,%.2f,%.1f", camPos.X, camPos.Y, camera.Zoom, camera.Level, uiScale, turnFontScale, offsetY);
 
@@ -1130,6 +1271,12 @@
 					}
 
 					local facingRight = isAllied;
+					local terrainOcc = occludeTerrain ? this.computeTerrainOcclusion(tile, camera.Level, facingRight) : 0.0;
+					local foliageOcc = occludeFoliage ? this.computeFoliageOcclusion(tile, facingRight, hideTrees) : 0.0;
+					local fullyOccluded = (terrainOcc >= 0.99 || foliageOcc >= 0.95);
+					local effOpacity = foliageOcc > 0.0 ? (opacity * (1.0 - foliageOcc * 0.80)) : opacity;
+					local effIconsOpacity = foliageOcc > 0.0 ? (iconsOpacity * (1.0 - foliageOcc * 0.80)) : iconsOpacity;
+
 					local worldPos = tile.Pos;
 					if (isTravelling)
 					{
@@ -1140,7 +1287,7 @@
 
 					local actorRef = (actor instanceof ::WeakTableRef) ? actor : ::WeakTableRef(actor);
 					local renderedInWorld = false;
-					if (drawInWorld)
+					if (drawInWorld && !fullyOccluded)
 					{
 						renderedInWorld = this.renderActorWorldBars(actor, actorRef, {
 							facingRight = facingRight,
@@ -1158,7 +1305,7 @@
 							bodyDmgAbs = bodyDmgAbs,
 							hpDmgAbs = hpDmgAbs,
 							hpLethal = hpLethal,
-							opacity = opacity
+							opacity = effOpacity
 						}, nextBlinkSprites);
 						if (renderedInWorld)
 							nextWorldActors[id] <- actorRef;
@@ -1198,6 +1345,9 @@
 						facingRight = facingRight,
 						isAllied = isAllied,
 						drawSvgBars = !renderedInWorld,
+						chunked = chunked,
+						terrainOcclude = terrainOcc,
+						foliageOcclude = foliageOcc,
 						hp = hp,
 						capacity = arcCapacity,
 						barLength = barLength,
@@ -1217,11 +1367,12 @@
 						turnOrder = turnOrder,
 						turnNotchFrac = turnNotchFrac,
 						waited = waited,
-						opacity = opacity,
-						iconsOpacity = iconsOpacity
+						opacity = effOpacity,
+						iconsOpacity = effIconsOpacity
 					});
 
 					contentKey += "|" + id + ":" + (facingRight ? "R" : "L") + (renderedInWorld ? "W" : "S")
+						+ ":O" + ::Math.round(terrainOcc * 100.0) + "," + ::Math.round(foliageOcc * 100.0)
 						+ ":" + hp + ":" + headArmor + (hadHeadArmor ? "H" : "") + ":" + bodyArmor + (hadBodyArmor ? "B" : "")
 						+ ":" + hDmgInt + ":" + bDmgInt + ":" + hpDmgInt + ":" + (hpLethal ? "K" : "")
 						+ ":" + nineLivesIcon
@@ -1345,6 +1496,8 @@
 
 				if (isTravelling || tile.ID != item.lastTileID || facingRight != item.lastFacing || worldPos.X != item.lastWx || worldPos.Y != item.lastWy || tile.Level != item.lastLevel)
 				{
+					if (tile.ID != item.lastTileID)
+						s.IsDirty = true;
 					item.lastTileID = tile.ID;
 					item.lastFacing = facingRight;
 					item.lastWx = worldPos.X;

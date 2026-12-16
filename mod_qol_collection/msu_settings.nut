@@ -46,6 +46,27 @@ barsPage.addBooleanSetting(
 ).addAfterChangeCallback(onSettingChanged);
 
 barsPage.addBooleanSetting(
+	"MoraleBarsChunked",
+	::QoLCollection.Defaults.MoraleBarsChunked,
+	"Chunked Health & Armor Bars",
+	"Render the curved health and armor bars out of small discrete chunks along the curve instead of continuous smooth strokes."
+).addAfterChangeCallback(onSettingChanged);
+
+barsPage.addBooleanSetting(
+	"MoraleBarsOccludeByTerrain",
+	::QoLCollection.Defaults.MoraleBarsOccludeByTerrain,
+	"Occlude Bar UI by Terrain (Height Levels)",
+	"Clip or hide a unit's health and armor bar UI when occluded by higher terrain height levels (units above the active camera elevation slice or standing behind taller southern hills/cliffs)."
+).addAfterChangeCallback(onSettingChanged);
+
+barsPage.addBooleanSetting(
+	"MoraleBarsOccludeByFoliage",
+	::QoLCollection.Defaults.MoraleBarsOccludeByFoliage,
+	"Occlude Bar UI by Foliage & Objects",
+	"Fade or hide a unit's health and armor bar UI when standing inside hiding brush/reeds or behind trees, bushes, and tall map objects (respects the Hide Trees toggle)."
+).addAfterChangeCallback(onSettingChanged);
+
+barsPage.addBooleanSetting(
 	"MoraleBarsDrawBehindSprites",
 	::QoLCollection.Defaults.MoraleBarsDrawBehindSprites,
 	"Draw Bars Behind Weapons & Morale Flag (World Space)",
