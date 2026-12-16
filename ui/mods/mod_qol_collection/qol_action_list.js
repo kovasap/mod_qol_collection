@@ -15,6 +15,19 @@ var QoL_ActionList = function( _callbacks )
 	this.mFocus = null;
 	this.mLayoutTimer = null;
 	this.mHoveredColCount = 0;
+	this.mHorizontal = false;
+};
+
+QoL_ActionList.prototype.setHorizontalMode = function( _horizontal )
+{
+	var next = (_horizontal === true);
+	if (this.mHorizontal === next)
+		return;
+	this.mHorizontal = next;
+	for (var i = 0; i < this.mColumns.length; ++i)
+	{
+		this.mColumns[i].el.toggleClass('qol-sb-horizontal', next);
+	}
 };
 
 QoL_ActionList.prototype.create = function( _parentDiv )
@@ -236,6 +249,7 @@ QoL_ActionList.prototype.setData = function( _data )
 
 	this.destroyColumns();
 	this.mOpacity = (_data.opacity !== undefined && _data.opacity !== null) ? _data.opacity : 1.0;
+	this.mHorizontal = (QoLCollection.HideTurnOrderBar === true);
 	this.mFocus = null;
 
 	var self = this;
@@ -247,6 +261,8 @@ QoL_ActionList.prototype.setData = function( _data )
 			continue;
 
 		var colEl = $('<div class="qol-sb-col"/>');
+		if (this.mHorizontal)
+			colEl.addClass('qol-sb-horizontal');
 		colEl.css('opacity', this.mOpacity);
 		var body = $('<div class="qol-sb-col-body"/>');
 		colEl.append(body);
@@ -380,6 +396,7 @@ QoL_ActionList.prototype.layoutColumns = function()
 		};
 	});
 
+	var horizontal = this.mHorizontal || (QoLCollection.HideTurnOrderBar === true);
 	var anyUnmatched = false;
 	var placedStackTopByBucket = {};
 	var maxColH = Math.max(120, Math.round(viewH * 0.42));
@@ -396,7 +413,46 @@ QoL_ActionList.prototype.layoutColumns = function()
 			continue;
 		}
 
-		col.body.css('max-height', maxColH + 'px');
+		col.el.toggleClass('qol-sb-horizontal', horizontal);
+
+		if (horizontal)
+		{
+			var availRight = Math.max(80, viewW - Math.round(slot.left + slot.width + 10));
+			col.body.css({
+				'max-height': '',
+				'max-width': availRight + 'px'
+			});
+			col.el.css('visibility', 'visible');
+
+			var rowW = col.el.outerWidth() || 44;
+			var rowH = col.el.outerHeight() || 38;
+			var rowLeft = Math.round(slot.left + slot.width + 6);
+			var rowTop = Math.round(slot.top + (slot.height - rowH) * 0.5);
+			if (rowTop < 6)
+				rowTop = 6;
+			else if (rowTop + rowH > viewH - 4)
+				rowTop = Math.max(6, viewH - rowH - 4);
+			if (rowLeft + rowW > viewW - 4)
+				rowLeft = Math.max(4, viewW - rowW - 4);
+
+			col.el.css({
+				left: rowLeft + 'px',
+				top: rowTop + 'px'
+			});
+
+			col.rect = {
+				left: rowLeft,
+				top: rowTop,
+				width: rowW,
+				height: rowH
+			};
+			continue;
+		}
+
+		col.body.css({
+			'max-width': '',
+			'max-height': maxColH + 'px'
+		});
 		col.el.css('visibility', 'visible');
 
 		var colW = col.el.outerWidth() || 40;

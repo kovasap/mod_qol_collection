@@ -5,9 +5,11 @@
 // appearance updates, or when the setting is toggled off.
 ::QoLCollection.EndedTurnTint <- {
 	__SatMult = 0.28,
+	__SocketSatMult = 0.12,
 	__BrightMult = 0.80,
 	__SyncInterval = 0.12,
 	__ModelLayers = [
+		"socket",
 		"body",
 		"head",
 		"armor",
@@ -183,7 +185,8 @@
 
 			local origSat = sp.Saturation;
 			local rgb = this.readColorRGB(sp.Color);
-			local expectedSat = origSat * this.__SatMult;
+			local satMult = (name == "socket") ? this.__SocketSatMult : this.__SatMult;
+			local expectedSat = origSat * satMult;
 			local tR = ::Math.clamp(::Math.round(rgb.r * this.__BrightMult), 0, 255);
 			local tG = ::Math.clamp(::Math.round(rgb.g * this.__BrightMult), 0, 255);
 			local tB = ::Math.clamp(::Math.round(rgb.b * this.__BrightMult), 0, 255);

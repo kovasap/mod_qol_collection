@@ -76,11 +76,27 @@
 			::QoLCollection.MoraleBars.markDirty(true);
 	}}.onFactionChanged;
 
+	q.addDefaultStatusSprites = @(__original) { function addDefaultStatusSprites()
+	{
+		if ("MoraleBars" in ::QoLCollection)
+			::QoLCollection.MoraleBars.initActorWorldSprites(this);
+		__original();
+	}}.addDefaultStatusSprites;
+
+	q.getImagePath = @(__original) { function getImagePath()
+	{
+		local ret = __original();
+		if ("MoraleBars" in ::QoLCollection)
+			return ::QoLCollection.MoraleBars.appendWorldSpriteIgnores(ret);
+		return ret;
+	}}.getImagePath;
+
 	q.kill = @(__original) { function kill( _killer = null, _skill = null, _fatalityType = ::Const.FatalityType.None, _silent = false )
 	{
 		if (::Tactical.isActive())
 		{
 			::QoLCollection.EndedTurnTint.restoreActor(this, "kill");
+			::QoLCollection.MoraleBars.hideActorWorldSprites(this);
 			::QoLCollection.MoraleBars.markDirty(true);
 		}
 
@@ -92,6 +108,7 @@
 		if (::Tactical.isActive())
 		{
 			::QoLCollection.EndedTurnTint.restoreActor(this, "onDeath");
+			::QoLCollection.MoraleBars.hideActorWorldSprites(this);
 			::QoLCollection.MoraleBars.markDirty(true);
 		}
 

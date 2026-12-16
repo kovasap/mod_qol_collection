@@ -55,4 +55,31 @@
 		::QoLCollection.OneClick.markDirty();
 		::QoLCollection.ActionList.markDirty();
 	}}.updateEntity;
+
+	q.pushEntityBack = @(__original) { function pushEntityBack( _entityId )
+	{
+		__original(_entityId);
+		::QoLCollection.MoraleBars.markDirty(true);
+		::QoLCollection.StatusOverlay.markDirty(true);
+	}}.pushEntityBack;
+
+	q.moveEntityToFront = @(__original) { function moveEntityToFront( _entityId )
+	{
+		__original(_entityId);
+		::QoLCollection.MoraleBars.markDirty(true);
+		::QoLCollection.StatusOverlay.markDirty(true);
+	}}.moveEntityToFront;
+
+	q.insertEntity = @(__original) { function insertEntity( _entity )
+	{
+		__original(_entity);
+		::QoLCollection.MoraleBars.markDirty(true);
+		::QoLCollection.StatusOverlay.markDirty(true);
+	}}.insertEntity;
+
+	q.onEntityEnteredFirstSlot = @(__original) { function onEntityEnteredFirstSlot( _entityId )
+	{
+		__original(_entityId);
+		::QoLCollection.MoraleBars.markDirty(true);
+	}}.onEntityEnteredFirstSlot;
 });

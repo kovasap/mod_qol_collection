@@ -84,4 +84,16 @@
 		if ("MoraleBars" in ::QoLCollection)
 			::QoLCollection.MoraleBars.onRequestSync();
 	}}.QoL_requestMoraleBarsSync;
+
+	q.QoL_onTurnOrderButtonHover <- { function QoL_onTurnOrderButtonHover( _hovered )
+	{
+		if ("MoraleBars" in ::QoLCollection)
+			::QoLCollection.MoraleBars.setTurnOrderHoverPreview(_hovered == true);
+	}}.QoL_onTurnOrderButtonHover;
+
+	q.QoL_onTurnOrderButtonClick <- { function QoL_onTurnOrderButtonClick()
+	{
+		if ("MoraleBars" in ::QoLCollection)
+			::QoLCollection.MoraleBars.toggleTurnOrderNumbers();
+	}}.QoL_onTurnOrderButtonClick;
 });

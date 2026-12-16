@@ -1,5 +1,3 @@
-local page = ::QoLCollection.Mod.ModSettings.addPage("General");
-
 local onSettingChanged = function( _oldValue )
 {
 	if (!::Tactical.isActive() || !("State" in ::Tactical) || ::Tactical.State == null)
@@ -24,6 +22,7 @@ local onSettingChanged = function( _oldValue )
 	{
 		::QoLCollection.MoraleBars.clear();
 		::QoLCollection.MoraleBars.markDirty(true);
+		::QoLCollection.MoraleBars.syncHudLayout(true);
 	}
 
 	if ("EndedTurnTint" in ::QoLCollection)
@@ -32,66 +31,28 @@ local onSettingChanged = function( _oldValue )
 	}
 };
 
-// --- Skill-Bar Target Lists & Hit-Chance Overlay ---
-page.addBooleanSetting(
-	"EnableActionListMenu",
-	::QoLCollection.Defaults.EnableActionListMenu,
-	"Skill-Bar Target Lists",
-	"Display a vertical list of clickable target portraits directly above each usable targeted ability icon in the bottom skill bar for one-click execution."
-).addAfterChangeCallback(onSettingChanged);
+// ============================================================================
+// Page 1: Curved Health & Armor Bars
+// ============================================================================
+local barsPage = ::QoLCollection.Mod.ModSettings.addPage("CurvedBars", "Health & Armor Bars");
 
-page.addBooleanSetting(
-	"EnableBaseHitchanceOverlay",
-	::QoLCollection.Defaults.EnableBaseHitchanceOverlay,
-	"Show Hit Chance % on Enemies",
-	"Display the active character's chance to hit targetable enemies over their morale flag (defaulting to the basic attack in slot 1, and updating on skill hover or selection)."
-).addAfterChangeCallback(onSettingChanged);
+barsPage.addTitle("QoL_Title_CurvedBars", "Curved Health & Armor Bars");
 
-page.addBooleanSetting(
-	"ShowOverlayArmorDmgPct",
-	::QoLCollection.Defaults.ShowOverlayArmorDmgPct,
-	"Show Blinking Armor Damage Preview",
-	"Show a blinking white preview overlay on each targetable enemy's curved armor arc indicating how much armor the attack would remove."
-).addAfterChangeCallback(onSettingChanged);
-
-page.addBooleanSetting(
-	"ShowOverlayHealthDmgPct",
-	::QoLCollection.Defaults.ShowOverlayHealthDmgPct,
-	"Show Health Damage Preview",
-	"Highlight in solid yellow the portion of each targetable enemy's curved health arc that the attack would remove."
-).addAfterChangeCallback(onSettingChanged);
-
-page.addRangeSetting(
-	"HitchanceOverlayScale",
-	::QoLCollection.Defaults.HitchanceOverlayScale,
-	0.6,
-	1.8,
-	0.1,
-	"Hit Chance Label Scale",
-	"Size multiplier for the hit-chance numbers shown on enemies."
-).addAfterChangeCallback(onSettingChanged);
-
-page.addRangeSetting(
-	"AbilityMenuOpacity",
-	::QoLCollection.Defaults.AbilityMenuOpacity,
-	0.15,
-	1.0,
-	0.05,
-	"Skill-Bar & Hit-Chance Opacity",
-	"Transparency of the skill-bar target portraits and enemy hit-chance numbers (0.15 = very transparent, 1.0 = fully opaque)."
-).addAfterChangeCallback(onSettingChanged);
-
-page.addDivider("MoraleBarsDivider");
-
-// --- Curved Parenthesis Health & Armor Bars Around Characters ---
-page.addBooleanSetting(
+barsPage.addBooleanSetting(
 	"EnableMoraleBarsOverlay",
 	::QoLCollection.Defaults.EnableMoraleBarsOverlay,
-	"Curved Health & Armor Bars Around Characters",
-	"Display curved health (inner) and armor (outer: head top, body bottom) arcs behind each character, with layered backing bars for pools above capacity, injury icons, Nine Lives indicator, and damage-reduction glow."
+	"Enable Curved Health & Armor Bars",
+	"Display curved health (inner) and armor (outer: head top, body bottom) arcs behind each character, with deeper-colored layered backing bars for pools above capacity and a Nine Lives indicator."
 ).addAfterChangeCallback(onSettingChanged);
 
-page.addRangeSetting(
+barsPage.addBooleanSetting(
+	"MoraleBarsDrawBehindSprites",
+	::QoLCollection.Defaults.MoraleBarsDrawBehindSprites,
+	"Draw Bars Behind Weapons & Morale Flag (World Space)",
+	"Render health and armor bars as native world-space actor sprites behind wielded weapons, shields, morale flags, and front units. Note: Battle Brothers' engine renders world-space sprites in the same depth pass as southern grass and elevated terrain, so bars will also be occluded by front grass/terrain when enabled. Leave off (default) so bars are never hidden behind grass or terrain."
+).addAfterChangeCallback(onSettingChanged);
+
+barsPage.addRangeSetting(
 	"MoraleBarsArcCapacity",
 	::QoLCollection.Defaults.MoraleBarsArcCapacity,
 	60,
@@ -101,7 +62,17 @@ page.addRangeSetting(
 	"Amount of health or armor represented by one full curved bar layer (default 120). Pools above this show a deeper-colored backing bar underneath."
 ).addAfterChangeCallback(onSettingChanged);
 
-page.addRangeSetting(
+barsPage.addRangeSetting(
+	"MoraleBarsLength",
+	::QoLCollection.Defaults.MoraleBarsLength,
+	40,
+	110,
+	2,
+	"Bar Vertical Size (Length)",
+	"Total vertical length of the curved health and armor bars in world units (default 68)."
+).addAfterChangeCallback(onSettingChanged);
+
+barsPage.addRangeSetting(
 	"MoraleBarsOffsetX",
 	::QoLCollection.Defaults.MoraleBarsOffsetX,
 	14,
@@ -111,17 +82,17 @@ page.addRangeSetting(
 	"Horizontal distance from the character center to the curved health/armor bars (default 50)."
 ).addAfterChangeCallback(onSettingChanged);
 
-page.addRangeSetting(
+barsPage.addRangeSetting(
 	"MoraleBarsOffsetY",
 	::QoLCollection.Defaults.MoraleBarsOffsetY,
 	-10,
 	60,
 	2,
 	"Bar Vertical Offset",
-	"Vertical position of the curved health/armor bars relative to the character (lower moves bars down, default 6)."
+	"Vertical position of the curved health/armor bars relative to the character (lower moves bars down, default 28)."
 ).addAfterChangeCallback(onSettingChanged);
 
-page.addRangeSetting(
+barsPage.addRangeSetting(
 	"MoraleBarsCurvature",
 	::QoLCollection.Defaults.MoraleBarsCurvature,
 	0.0,
@@ -131,24 +102,58 @@ page.addRangeSetting(
 	"Curvature of the health and armor arcs (0.0 = straight vertical bars, 0.15 = subtle default curve, 1.5 = deep curve)."
 ).addAfterChangeCallback(onSettingChanged);
 
-page.addRangeSetting(
+barsPage.addRangeSetting(
 	"MoraleBarsOpacity",
 	::QoLCollection.Defaults.MoraleBarsOpacity,
 	0.05,
 	1.0,
 	0.05,
-	"Curved Bars & Turn Numbers Opacity",
-	"Transparency of the curved health/armor arcs, injury icons, Nine Lives icon, and turn order numbers (0.7 = 70% default, 1.0 = fully opaque)."
+	"Health & Armor Bars Opacity",
+	"Transparency of the curved health and armor bars and turn order numbers (0.7 = 70% default, 1.0 = fully opaque)."
 ).addAfterChangeCallback(onSettingChanged);
 
-page.addBooleanSetting(
+barsPage.addDivider("QoL_Divider_BarColumns");
+barsPage.addTitle("QoL_Title_BarColumns", "Curved Icon Columns & Turn Numbers");
+
+barsPage.addRangeSetting(
+	"MoraleBarsIconsOpacity",
+	::QoLCollection.Defaults.MoraleBarsIconsOpacity,
+	0.05,
+	1.0,
+	0.05,
+	"Effect, Injury & Nine Lives Icons Opacity",
+	"Transparency of the curved status effect icons, injury/bleeding icons, and Nine Lives icon at the base of the health bar (0.7 = 70% default, 1.0 = fully opaque)."
+).addAfterChangeCallback(onSettingChanged);
+
+barsPage.addBooleanSetting(
+	"MoraleBarsShowInjuriesColumn",
+	::QoLCollection.Defaults.MoraleBarsShowInjuriesColumn,
+	"Show Injury & Bleeding Column",
+	"Display active temporary injuries and bleeding icons in a curved column between the health bar and the character."
+).addAfterChangeCallback(onSettingChanged);
+
+barsPage.addBooleanSetting(
+	"MoraleBarsShowEffectsColumn",
+	::QoLCollection.Defaults.MoraleBarsShowEffectsColumn,
+	"Show Status Effects Column",
+	"Display active combat status effect icons in a curved column along the outside of the armor bars."
+).addAfterChangeCallback(onSettingChanged);
+
+// ============================================================================
+// Page 2: Turn Order Indicators
+// ============================================================================
+local turnOrderPage = ::QoLCollection.Mod.ModSettings.addPage("TurnOrder", "Turn Order Indicators");
+
+turnOrderPage.addTitle("QoL_Title_TurnNumbers", "Turn Order Numbers");
+
+turnOrderPage.addBooleanSetting(
 	"ShowTurnOrderAboveMoraleBars",
 	::QoLCollection.Defaults.ShowTurnOrderAboveMoraleBars,
-	"Show Turn Order Numbers Above Curved Bars",
+	"Show Turn Order Numbers Above Bars",
 	"Display each character's turn order number centered above their curved health and armor bars, styled to match the Turn Order Numbers mod."
 ).addAfterChangeCallback(onSettingChanged);
 
-page.addRangeSetting(
+turnOrderPage.addRangeSetting(
 	"MoraleBarsTurnOrderScale",
 	::QoLCollection.Defaults.MoraleBarsTurnOrderScale,
 	0.4,
@@ -158,24 +163,106 @@ page.addRangeSetting(
 	"Font size multiplier for the turn order numbers displayed above the health and armor bars (0.8 = default)."
 ).addAfterChangeCallback(onSettingChanged);
 
-page.addDivider("TacticalHelpersDivider");
+turnOrderPage.addDivider("QoL_Divider_NonNumericTurnOrder");
+turnOrderPage.addTitle("QoL_Title_NonNumericTurnOrder", "Bar Turn-Order Indicator");
 
-// --- Ended-Turn Tint & Optional Status Strip ---
-page.addBooleanSetting(
+turnOrderPage.addBooleanSetting(
+	"TurnOrderShowBarDot",
+	::QoLCollection.Defaults.TurnOrderShowBarDot,
+	"Yellow Turn-Order Dot",
+	"Place a sliding yellow dot along the inner edge of each remaining unit's curved health bar (top = acting next, bottom = acting last this round)."
+).addAfterChangeCallback(onSettingChanged);
+
+// ============================================================================
+// Page 2: Combat HUD & Targeting
+// ============================================================================
+local hudPage = ::QoLCollection.Mod.ModSettings.addPage("CombatHUD", "Combat HUD & Targeting");
+
+hudPage.addTitle("QoL_Title_HUDLayout", "Turn Bar & Skill Bar Layout");
+
+hudPage.addBooleanSetting(
+	"HideTurnOrderBar",
+	::QoLCollection.Defaults.HideTurnOrderBar,
+	"Hide Bottom Turn Order Bar (Vertical Skills)",
+	"Remove the bottom turn-order portrait bar, arrange the active character's abilities vertically beside their stat panel (ability 1 on top), lay out enemy target lists horizontally to the right of each ability, and place an Initiative / turn-order hover-and-toggle button above the wait/end buttons."
+).addAfterChangeCallback(onSettingChanged);
+
+hudPage.addBooleanSetting(
+	"EnableActionListMenu",
+	::QoLCollection.Defaults.EnableActionListMenu,
+	"Skill-Bar Target Lists",
+	"Display clickable target portraits next to each usable targeted ability icon in the skill bar for one-click execution."
+).addAfterChangeCallback(onSettingChanged);
+
+hudPage.addDivider("QoL_Divider_HitChance");
+hudPage.addTitle("QoL_Title_HitChance", "Hit Chance & Damage Previews");
+
+hudPage.addBooleanSetting(
+	"EnableBaseHitchanceOverlay",
+	::QoLCollection.Defaults.EnableBaseHitchanceOverlay,
+	"Show Hit Chance % on Enemies",
+	"Display the active character's chance to hit targetable enemies over their morale flag (defaulting to the basic attack in slot 1, and updating on skill hover or selection)."
+).addAfterChangeCallback(onSettingChanged);
+
+hudPage.addBooleanSetting(
+	"ShowOverlayArmorDmgPct",
+	::QoLCollection.Defaults.ShowOverlayArmorDmgPct,
+	"Show Blinking Armor Damage Preview",
+	"Show a blinking white preview overlay on each targetable enemy's curved armor arc indicating how much armor the attack would remove."
+).addAfterChangeCallback(onSettingChanged);
+
+hudPage.addBooleanSetting(
+	"ShowOverlayHealthDmgPct",
+	::QoLCollection.Defaults.ShowOverlayHealthDmgPct,
+	"Show Health Damage Preview",
+	"Highlight in solid yellow the portion of each targetable enemy's curved health arc that the attack would remove."
+).addAfterChangeCallback(onSettingChanged);
+
+hudPage.addRangeSetting(
+	"HitchanceOverlayScale",
+	::QoLCollection.Defaults.HitchanceOverlayScale,
+	0.6,
+	1.8,
+	0.1,
+	"Hit Chance Label Scale",
+	"Size multiplier for the hit-chance numbers shown on enemies."
+).addAfterChangeCallback(onSettingChanged);
+
+hudPage.addRangeSetting(
+	"AbilityMenuOpacity",
+	::QoLCollection.Defaults.AbilityMenuOpacity,
+	0.15,
+	1.0,
+	0.05,
+	"Skill-Bar & Hit-Chance Opacity",
+	"Transparency of the skill-bar target portraits and enemy hit-chance numbers (0.15 = very transparent, 1.0 = fully opaque)."
+).addAfterChangeCallback(onSettingChanged);
+
+// ============================================================================
+// Page 3: Tactical Visuals & Legacy Status Strip
+// ============================================================================
+local visualsPage = ::QoLCollection.Mod.ModSettings.addPage("TacticalVisuals", "Tactical Visuals");
+
+visualsPage.addTitle("QoL_Title_EndedTurn", "Ended-Turn Visuals");
+
+visualsPage.addBooleanSetting(
 	"TintEndedTurnCharacters",
 	::QoLCollection.Defaults.TintEndedTurnCharacters,
 	"Grey Tint Ended-Turn Characters",
 	"Slightly desaturate and dim characters on the tactical map after they have ended their turn for the round."
 ).addAfterChangeCallback(onSettingChanged);
 
-page.addBooleanSetting(
+visualsPage.addDivider("QoL_Divider_StatusStrip");
+visualsPage.addTitle("QoL_Title_StatusStrip", "Standalone Status & Turn Strip");
+
+visualsPage.addBooleanSetting(
 	"ShowTacticalStatusStrip",
 	::QoLCollection.Defaults.ShowTacticalStatusStrip,
 	"Show Tactical Status & Turn Order Strip",
 	"Display turn order numbers, waited status, and active status/injury icons in a separate strip on each visible character during tactical combat."
 ).addAfterChangeCallback(onSettingChanged);
 
-page.addEnumSetting(
+visualsPage.addEnumSetting(
 	"TacticalStatusIconsLayout",
 	::QoLCollection.Defaults.TacticalStatusIconsLayout,
 	["Bottom Row", "Top of Head", "Left Column"],
@@ -183,7 +270,7 @@ page.addEnumSetting(
 	"Place each character's status/injury icon strip in a horizontal row below the character, on top of their head, or in a vertical column to their left."
 ).addAfterChangeCallback(onSettingChanged);
 
-page.addRangeSetting(
+visualsPage.addRangeSetting(
 	"TacticalStatusIconsScale",
 	::QoLCollection.Defaults.TacticalStatusIconsScale,
 	0.5,
@@ -193,7 +280,7 @@ page.addRangeSetting(
 	"Size multiplier for the tactical status/injury icon strip."
 ).addAfterChangeCallback(onSettingChanged);
 
-page.addRangeSetting(
+visualsPage.addRangeSetting(
 	"TacticalStatusIconsOpacity",
 	::QoLCollection.Defaults.TacticalStatusIconsOpacity,
 	0.15,

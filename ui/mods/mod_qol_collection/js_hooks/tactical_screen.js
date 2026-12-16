@@ -113,6 +113,8 @@ TacticalScreen.prototype.show = function()
 		this.mQoL_MoraleBars.refreshCenter();
 		this.mQoL_MoraleBars.applyAllTransforms();
 	}
+	if (this.mSQHandle !== null)
+		SQ.call(this.mSQHandle, 'QoL_requestMoraleBarsSync');
 };
 
 QoLCollection.Hooks.TacticalScreen_hide = TacticalScreen.prototype.hide;
@@ -178,6 +180,12 @@ TacticalScreen.prototype.QoL_updateHitchancePositions = function( _positions )
 {
 	if (this.mQoL_HitchanceOverlay !== null)
 		this.mQoL_HitchanceOverlay.updatePositions(_positions);
+};
+
+TacticalScreen.prototype.QoL_setHitchanceCursor = function( _pos )
+{
+	if (this.mQoL_HitchanceOverlay !== null)
+		this.mQoL_HitchanceOverlay.updateCursor(_pos);
 };
 
 TacticalScreen.prototype.QoL_clearHitchanceLabels = function()
@@ -257,6 +265,45 @@ TacticalScreen.prototype.QoL_clearMoraleBars = function()
 		this.mQoL_MoraleBars.clear();
 };
 
+// Squirrel -> JS endpoint: Compact Vertical HUD (Hide Bottom Turn Order Bar) & Turn Order Button
+TacticalScreen.prototype.QoL_setHudLayout = function( _data )
+{
+	if (_data === null || _data === undefined)
+		return;
+
+	var hideTurnBar = (_data.hideTurnBar === true);
+	var turnToggled = (_data.turnOrderToggled === true);
+	var activeIni = (typeof _data.activeInitiative === 'number') ? Math.round(_data.activeInitiative) : 0;
+	var iniText = '' + activeIni;
+
+	QoLCollection.HideTurnOrderBar = hideTurnBar;
+
+	var tsbModule = this.mTurnSequenceBarModule;
+	if (tsbModule !== null && tsbModule !== undefined && tsbModule.mContainer !== null)
+	{
+		tsbModule.mContainer.toggleClass('qol-hide-turn-bar', hideTurnBar);
+
+		if (typeof tsbModule.QoL_ensureTurnOrderButton === 'function')
+			tsbModule.QoL_ensureTurnOrderButton();
+
+		if (tsbModule.mQoL_TurnOrderBtn !== null && tsbModule.mQoL_TurnOrderBtn !== undefined)
+		{
+			tsbModule.mQoL_TurnOrderBtn.toggleClass('is-toggled', turnToggled);
+			tsbModule.mQoL_TurnOrderBtn.toggleClass('is-wide-num', iniText.length >= 3);
+			tsbModule.mQoL_TurnOrderBtn.find('.label').text(iniText);
+		}
+
+		if (typeof tsbModule.QoL_relayoutSkills === 'function')
+			tsbModule.QoL_relayoutSkills();
+	}
+
+	if (this.mQoL_ActionList !== null && this.mQoL_ActionList !== undefined)
+	{
+		this.mQoL_ActionList.setHorizontalMode(hideTurnBar);
+		this.mQoL_ActionList.scheduleLayout();
+	}
+};
+
 // Squirrel -> JS endpoints: Action List & Target Pie Chart
 TacticalScreen.prototype.QoL_setActionList = function( _data )
 {
@@ -280,6 +327,139 @@ TacticalScreen.prototype.QoL_hideActionList = function()
 // on skill hover and keep skill-bar target columns aligned when skills rebuild.
 if (typeof TacticalScreenTurnSequenceBarModule !== 'undefined')
 {
+	TacticalScreenTurnSequenceBarModule.prototype.QoL_ensureTurnOrderButton = function()
+	{
+		if (this.mContainer === null || this.mContainer === undefined)
+			return;
+		if (this.mQoL_TurnOrderBtn !== null && this.mQoL_TurnOrderBtn !== undefined)
+			return;
+
+		var buttonsContainer = this.mContainer.find('.right-container .top-container .buttons-container:first');
+		if (buttonsContainer.length === 0)
+			return;
+
+		var btnContainer = $('<div class="l-button-container qol-turn-order-btn-container"/>');
+		var layout = $('<div class="l-button"/>');
+		btnContainer.append(layout);
+
+		var btn = null;
+		if (typeof layout.createTextButton === 'function')
+		{
+			btn = layout.createTextButton('0', null, 'qol-turn-order-btn', 6);
+		}
+		else
+		{
+			btn = $('<div class="ui-control button-6 text-font-normal qol-turn-order-btn"><span class="label">0</span></div>');
+			layout.append(btn);
+		}
+
+		btn.on('mouseenter.qolto', function()
+		{
+			var ts = QoLCollection.ActiveTacticalScreen;
+			if (ts !== null && ts !== undefined && ts.mSQHandle !== null)
+				SQ.call(ts.mSQHandle, 'QoL_onTurnOrderButtonHover', true);
+		});
+
+		btn.on('mouseleave.qolto', function()
+		{
+			var ts = QoLCollection.ActiveTacticalScreen;
+			if (ts !== null && ts !== undefined && ts.mSQHandle !== null)
+				SQ.call(ts.mSQHandle, 'QoL_onTurnOrderButtonHover', false);
+		});
+
+		btn.on('mousedown.qolto', function( _event )
+		{
+			if (_event.which === 1)
+			{
+				_event.preventDefault();
+				_event.stopPropagation();
+			}
+		});
+
+		btn.on('click.qolto', function( _event )
+		{
+			if (_event.which !== 1)
+				return;
+			_event.preventDefault();
+			_event.stopPropagation();
+			var ts = QoLCollection.ActiveTacticalScreen;
+			if (ts !== null && ts !== undefined && ts.mSQHandle !== null)
+				SQ.call(ts.mSQHandle, 'QoL_onTurnOrderButtonClick');
+		});
+
+		// Mirror current visibility of the other wait/end buttons on creation
+		if (this.mEndTurnButtonContainer !== null && this.mEndTurnButtonContainer !== undefined && this.mEndTurnButtonContainer.length > 0)
+		{
+			if (this.mEndTurnButtonContainer.hasClass('display-none'))
+				btnContainer.addClass('display-none').css('opacity', 0);
+			else
+				btnContainer.addClass('display-block').css('opacity', 1);
+		}
+
+		buttonsContainer.append(btnContainer);
+		this.mQoL_TurnOrderBtnContainer = btnContainer;
+		this.mQoL_TurnOrderBtn = btn;
+	};
+
+	QoLCollection.Hooks.TSB_destroyDIV = TacticalScreenTurnSequenceBarModule.prototype.destroyDIV;
+	TacticalScreenTurnSequenceBarModule.prototype.destroyDIV = function()
+	{
+		if (this.mQoL_TurnOrderBtn !== null && this.mQoL_TurnOrderBtn !== undefined)
+		{
+			this.mQoL_TurnOrderBtn.remove();
+			this.mQoL_TurnOrderBtn = null;
+		}
+		if (this.mQoL_TurnOrderBtnContainer !== null && this.mQoL_TurnOrderBtnContainer !== undefined)
+		{
+			this.mQoL_TurnOrderBtnContainer.remove();
+			this.mQoL_TurnOrderBtnContainer = null;
+		}
+		QoLCollection.Hooks.TSB_destroyDIV.call(this);
+	};
+
+	TacticalScreenTurnSequenceBarModule.prototype.QoL_relayoutSkills = function()
+	{
+		if (this.mSkillsContainer === null || this.mSkillsContainer === undefined)
+			return;
+
+		var vertical = (QoLCollection.HideTurnOrderBar === true);
+		var skillNodes = this.mSkillsContainer.find('.l-skill');
+		var count = skillNodes.length;
+		if (count === 0)
+			return;
+
+		if (vertical)
+		{
+			var stepRem = (count <= 8) ? 4.4 : ((count <= 10) ? 4.0 : 3.7);
+			skillNodes.each(function( idx )
+			{
+				var bottomRem = (count - 1 - idx) * stepRem;
+				$(this).css({
+					left: '0rem',
+					bottom: bottomRem.toFixed(2) + 'rem'
+				});
+			});
+			this.mSkillsContainer.css('height', (count * stepRem + 0.4).toFixed(2) + 'rem');
+		}
+		else
+		{
+			skillNodes.each(function( idx )
+			{
+				var el = $(this);
+				var label = el.data('qol-skill-label');
+				if (typeof label !== 'number')
+					label = idx + 1;
+				var bottom = 0.0 + Math.floor(label / 8) * 4.7;
+				var left = 11.0 + (label - Math.floor(label / 8) * 7) * 4.2;
+				el.css({
+					left: left + 'rem',
+					bottom: bottom + 'rem'
+				});
+			});
+			this.mSkillsContainer.css('height', '');
+		}
+	};
+
 	QoLCollection.Hooks.TSB_addSkillToList = TacticalScreenTurnSequenceBarModule.prototype.addSkillToList;
 	TacticalScreenTurnSequenceBarModule.prototype.addSkillToList = function( _entity, _skill, _label )
 	{
@@ -288,7 +468,13 @@ if (typeof TacticalScreenTurnSequenceBarModule !== 'undefined')
 		if (this.mSkillsContainer === null || _skill === null || _skill === undefined)
 			return;
 
-		var lastSkill = this.mSkillsContainer.find('.l-skill:last .skill');
+		var lastSkillLayout = this.mSkillsContainer.find('.l-skill:last');
+		if (lastSkillLayout.length > 0)
+		{
+			lastSkillLayout.data('qol-skill-label', _label);
+		}
+
+		var lastSkill = lastSkillLayout.find('.skill:first');
 		if (lastSkill.length > 0)
 		{
 			var entityId = _entity.id;
@@ -319,6 +505,9 @@ if (typeof TacticalScreenTurnSequenceBarModule !== 'undefined')
 			});
 		}
 
+		if (QoLCollection.HideTurnOrderBar === true)
+			this.QoL_relayoutSkills();
+
 		if (QoLCollection.ActiveActionList !== null)
 			QoLCollection.ActiveActionList.scheduleLayout();
 	};
@@ -332,8 +521,8 @@ if (typeof TacticalScreenTurnSequenceBarModule !== 'undefined')
 			this.mQoL_StatsWatchdog = null;
 		}
 
-		// Prevent a still-running fade-out animation's `complete` callback from firing during
-		// velocity("finish", true) and re-adding `display-none` onto the bro's stats panel.
+		// Prevent a still-running fade-out animation's complete callback from firing during
+		// velocity("finish", true) and re-adding display-none onto the bro's stats panel.
 		if (_show === true && (_instant === undefined || typeof(_instant) !== 'boolean'))
 		{
 			var panels = [
@@ -342,6 +531,7 @@ if (typeof TacticalScreenTurnSequenceBarModule !== 'undefined')
 				this.mEndTurnAllButtonContainer,
 				this.mWaitTurnButtonContainer,
 				this.mWaitTurnAllButtonContainer,
+				this.mQoL_TurnOrderBtnContainer,
 				this.mSkillsContainer
 			];
 			for (var i = 0; i < panels.length; ++i)
@@ -352,6 +542,38 @@ if (typeof TacticalScreenTurnSequenceBarModule !== 'undefined')
 					p.velocity('stop', true);
 					p.removeClass('display-none').addClass('display-block');
 				}
+			}
+		}
+
+		if (this.mQoL_TurnOrderBtnContainer !== null && this.mQoL_TurnOrderBtnContainer !== undefined && this.mQoL_TurnOrderBtnContainer.length > 0)
+		{
+			if (_instant !== undefined && typeof(_instant) === 'boolean')
+			{
+				this.mQoL_TurnOrderBtnContainer.css({ opacity: _show ? 1 : 0 });
+				if (_show)
+					this.mQoL_TurnOrderBtnContainer.removeClass('display-none').addClass('display-block');
+				else
+					this.mQoL_TurnOrderBtnContainer.addClass('display-none').removeClass('display-block');
+			}
+			else
+			{
+				this.mQoL_TurnOrderBtnContainer.velocity('stop', true).velocity(
+					{ opacity: _show ? 1 : 0 },
+					{
+						duration: _show ? this.mStatsPanelFadeInTime : this.mStatsPanelFadeOutTime,
+						easing: 'swing',
+						begin: function()
+						{
+							if (_show)
+								$(this).removeClass('display-none').addClass('display-block');
+						},
+						complete: function()
+						{
+							if (!_show)
+								$(this).removeClass('display-block').addClass('display-none');
+						}
+					}
+				);
 			}
 		}
 
@@ -370,6 +592,8 @@ if (typeof TacticalScreenTurnSequenceBarModule !== 'undefined')
 		if (_show === true && this.mSkillsContainer !== null && this.mSkillsContainer !== undefined)
 		{
 			this.mSkillsContainer.removeClass('display-none').addClass('display-block');
+			if (QoLCollection.HideTurnOrderBar === true && typeof this.QoL_relayoutSkills === 'function')
+				this.QoL_relayoutSkills();
 		}
 
 		QoLCollection.Hooks.TSB_showEntitySkillbar.call(this, _show);

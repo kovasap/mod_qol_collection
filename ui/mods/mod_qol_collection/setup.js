@@ -6,6 +6,7 @@ var QoLCollection = {
 	ActiveAbilityBar: null,
 	ActiveActionList: null,
 	ActiveTacticalScreen: null,
+	HideTurnOrderBar: true,
 	CharacterRects: []
 };
 

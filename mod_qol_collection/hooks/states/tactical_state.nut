@@ -100,6 +100,10 @@
 
 	q.onMouseInput = @(__original) { function onMouseInput( _mouse )
 	{
+		if (_mouse.getID() == 6)
+		{
+			::QoLCollection.HitchanceOverlay.onMouseMove(_mouse.getX(), _mouse.getY());
+		}
 		// Prevent mouse-wheel camera zoom while scrolling inside the Action List panel
 		if (_mouse.getID() == 7 && ::QoLCollection.ActionList.isListHovered())
 		{

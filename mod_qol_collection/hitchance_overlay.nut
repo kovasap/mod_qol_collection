@@ -19,6 +19,8 @@
 			LastComputeTime = -1.0,
 			LastPositionKey = null,
 			Entries = null,				// null when hidden; array of { ID, Hitchance, ArmorDmgPct, HpDmgPct, HpLethal, IsAlly, IsPreview }
+			LabelAnchors = [],			// CSS-pixel anchors [{ x, y }] for lightweight proximity cursor dodge
+			CursorWasNear = false,
 			HasDamagePreviews = false,
 			PreviewSkill = null,		// WeakTableRef to target-specific hovered skill, or null
 			PreviewTile = null,			// Target tile of target-specific hovered skill, or null
@@ -134,6 +136,8 @@
 		local s = this.__State;
 		s.LastKey = null;
 		s.LastPositionKey = null;
+		s.LabelAnchors = [];
+		s.CursorWasNear = false;
 		if (s.Entries != null)
 		{
 			s.Entries = null;
@@ -215,6 +219,53 @@
 		return ret;
 	}
 
+	function updateLabelAnchors( _uiData, _camera )
+	{
+		local vm = ::Settings.getVideoMode();
+		local uiScale = (_camera.UIScale > 0) ? _camera.UIScale : 1.0;
+		local halfW = (vm.Width / uiScale) * 0.5;
+		local halfH = (vm.Height / uiScale) * 0.5;
+		local anchors = [];
+		foreach (d in _uiData)
+		{
+			if (d.visible)
+			{
+				anchors.push({
+					x = halfW + d.x,
+					y = halfH + d.y
+				});
+			}
+		}
+		this.__State.LabelAnchors = anchors;
+	}
+
+	function onMouseMove( _physX, _physY )
+	{
+		if (this.__State == null || this.__State.Entries == null || this.__State.LabelAnchors.len() == 0)
+			return;
+
+		local vm = ::Settings.getVideoMode();
+		local uiScale = (vm.UIScale > 0) ? vm.UIScale : 1.0;
+		local cssX = _physX / uiScale;
+		local cssY = _physY / uiScale;
+
+		local near = false;
+		foreach (a in this.__State.LabelAnchors)
+		{
+			if (::Math.abs(cssX - a.x) <= 105.0 && ::Math.abs(cssY - a.y) <= 85.0)
+			{
+				near = true;
+				break;
+			}
+		}
+
+		if (near || this.__State.CursorWasNear)
+		{
+			this.__State.CursorWasNear = near;
+			this.callJS("QoL_setHitchanceCursor", { x = cssX, y = cssY });
+		}
+	}
+
 	function buildUIData( _entries, _camera )
 	{
 		local opacitySetting = ::QoLCollection.getSetting("AbilityMenuOpacity");
@@ -237,6 +288,7 @@
 			data.opacity <- opacity;
 			ret.push(data);
 		}
+		this.updateLabelAnchors(ret, _camera);
 		return ret;
 	}
 
@@ -255,6 +307,7 @@
 				ret.push(this.getLabelPosition(actor, _camera));
 			}
 		}
+		this.updateLabelAnchors(ret, _camera);
 		return ret;
 	}
 
@@ -720,9 +773,14 @@
 			s.LastPositionKey = this.getPositionKey(camera);
 			local uiData = this.buildUIData(entries, camera);
 			if (uiData.len() > 0)
+			{
 				this.callJS("QoL_setHitchanceLabels", uiData);
+				this.onMouseMove(::Cursor.getX(), ::Cursor.getY());
+			}
 			else
+			{
 				this.callJS("QoL_clearHitchanceLabels", null);
+			}
 			return;
 		}
 
@@ -735,8 +793,30 @@
 		{
 			s.LastPositionKey = posKey;
 			this.callJS("QoL_updateHitchancePositions", this.buildPositionsUIData(s.Entries, camera));
+			this.onMouseMove(::Cursor.getX(), ::Cursor.getY());
 		}
 	}
 };
 
 ::QoLCollection.HitchanceOverlay.reset();
+
+// Suppress Reforged's duplicate hit-chance overlay during SkillSelected when our overlay is active,
+// so its opaque hoverable label never blocks clicking targets while aiming an ability.
+if (("Reforged" in ::getroottable()) && ::Reforged != null
+	&& ("HitchanceOverlay" in ::Reforged) && ::Reforged.HitchanceOverlay != null
+	&& ("getSubject" in ::Reforged.HitchanceOverlay))
+{
+	local origRFGetSubject = ::Reforged.HitchanceOverlay.getSubject;
+	::Reforged.HitchanceOverlay.getSubject = function()
+	{
+		if (::QoLCollection.getSetting("EnableBaseHitchanceOverlay") == true
+			&& ::Tactical.isActive()
+			&& ("State" in ::Tactical) && ::Tactical.State != null
+			&& ::Tactical.State.getCurrentActionState() == ::Const.Tactical.ActionState.SkillSelected)
+		{
+			return null;
+		}
+		local fn = origRFGetSubject.bindenv(this);
+		return fn();
+	};
+}
