@@ -1,164 +1,132 @@
-# README
+# Battle Brothers QoL Collection
 
-A savegame-compatible, freely removable collection of QoL features for Battle Brothers.
+A savegame-compatible, freely removable collection of tactical and roster
+Quality-of-Life improvements for Battle Brothers.
 
-## One-click Ability Use
+![Tactical Combat Overview](example.png)
+*Tactical combat: chunked curved health
+& armor bars with yellow damage previews, sliding yellow turn-order dots, Nine
+Lives & status icon columns, enemy hit-chance overlays, and the compact vertical
+HUD with Initiative/turn-order button and horizontal skill-bar target
+portraits.*
 
-Instead of clicking an ability, then selecting the target, this mod makes it so
-that hovering over different tiles shows the available abilities that can be
-used directly over that tile.
-Then, when hovering over those abilities they are previewed (e.g. stamina cost,
-hit chance, etc.).
-Clicking the abilities uses them right away.
+![Roster Overview](roster_example.png)
+*Character roster: vertical abilities &
+traits column, persistent Build Notes field, and Endgame Potential projected
+Level 11 stats beside each attribute bar.*
 
-Abilities that target self, such as shieldwall, recover, etc.
-appear when hovering over the acting character.
+## Curved Health & Armor Bars
 
-This feature should be general enough to work with all abilities, instead of
-hardcoding behavior for each one.
+Displays curved health (inner) and armor (outer: head top, body bottom) arcs on
+the back side of every visible unit, moving and scaling smoothly with zero
+camera lag:
 
-An option to swap weapons will also appear when hovering over the acting
-character, if they have any in their bag.
+- **Chunked or Smooth Arcs**: Rendered as discrete black-bordered chunks along
+  the curve by default (toggleable to smooth continuous strokes).
+- **Fixed-Capacity Layered Bars**: Each full arc represents `120` HP or armor
+  (configurable).
+  Pools above capacity render a deeper-colored backing layer underneath the
+  draining top layer.
+  This makes it easy to see at a glance how much absolute HP units have (instead
+  of seeing that your 40 HP bro is 100% health and then watching him get
+  one-shot).
+- **Damage Previews**: Hovering or selecting an attack highlights expected
+  health damage in solid yellow and blinks expected armor damage in white
+  (including dual-hit skills like Split Man).
+- **Nine Lives & Curved Icon Columns**: Shows an active Nine Lives icon at the
+  base of the health bar, temporary injuries/bleeding along the inside of the
+  health bar, and active status effects (excluding morale state) along the
+  outside of the armor bar.
+- **Configurable Layout & Occlusion**: Adjust length, horizontal/vertical
+  offset, curvature, separate bar and icon opacities, optional terrain
+  height-level occlusion, optional foliage/object occlusion (respecting Hide
+  Trees), or native world-space rendering behind weapons and morale flags.
 
-Before selecting any abilities, a color-coded **Hit Chance %** hovers over
-targetable enemies at the bottom-right corner of their portraits (on top of the
-morale flag), overriding Hardened's duplicate enemy hit-chance overlay. Expected
-armor and health damage is previewed directly as a **blinking highlight** on the
-compact armor and health bars above the morale flag (using the more likely hit
-location—body by default, or head when effective headshot chance exceeds 50%,
-such as Flail's Lash).
+## Turn Order Indicators
 
-By default this reflects the basic attack in slot `1`, and live updates whenever
-hovering an ability icon in the bottom skill bar, selecting an ability (by
-clicking or pressing a number key), or hovering a target portrait. Hit chance
-and blinking armor/health damage previews can each be toggled independently in
-MSU mod options.
+- **Yellow Turn-Order Dot**: Enabled by default; places a sliding yellow dot
+  along the inner edge of each unit's health bar tracking live turn order (top =
+  acting now/next, bottom = acting last, including waited units) and
+  disappearing once a unit ends its turn.
+- **Turn Order Numbers**: Optional Turn Order Numbers-style numerals above each
+  unit's bars (with waited `*` indicator and configurable scale), toggleable
+  permanently or previewed on hover via the HUD Initiative button.
+
+## Compact Vertical Combat HUD
+
+Enabled by default (**Hide Bottom Turn Order Bar (Vertical Skills)**):
+
+- Removes the bottom turn-order portrait strip to open up battlefield space.
+- Arranges the active bro's abilities vertically beside the stats panel (ability
+  `1` on top) and lays out clickable target lists horizontally to the right of
+  each ability.
+- Strips backing plates from the wait/end buttons and adds a matching Initiative
+  button above Wait Round displaying the acting bro's live Initiative—hover to
+  preview turn-order numbers on the map, click to toggle them on or off.
 
 ## Skill-Bar Target Lists
 
-Toggleable in MSU mod options (**Skill-Bar Target Lists**). On a player
-character's turn, displays a vertical list of clickable target portraits
-directly above each usable targeted ability icon in the bottom skill bar (above
-the turn order row):
+Displays clickable target portraits beside each usable targeted skill in the
+skill bar, ordered by highest hit chance (or yellow status chance):
 
-- **One-Click Execution & Hover Priming**: Clicking any target portrait above an
-  ability icon executes that ability on that target immediately. Hovering over a
-  target portrait also **primes** (selects) that ability just as if its skill
-  icon were clicked, updating hit chances and bar previews across all enemies so
-  you can immediately click any valid target on the battlefield to use it.
-- **Hover Previews & Damage-Encoded Target Blink**: Hovering a target portrait
-  above an ability—or hovering an enemy on the battlefield with an attack
-  selected—previews the ability (AP/Fatigue, AOE/LOF icons, bottom-right skill
-  tooltip, enemy hit-chance overlay, and damage preview on the target's
-  armor/health bars) and continuously blinks every hit target (including all
-  AOE targets) in a color encoding expected damage on the more likely hit
-  location (head or body, or both combined for Split Man): **light grey** (light
-  armor damage), **dark grey** (`>50%` remaining armor), **light red** (light
-  health damage), **dark red** (`>50%` remaining health), **black** (lethal), or
-  a proportional blend when both armor and health take significant damage.
-  Non-damaging abilities blink yellow.
-- **Click-to-Open Target Ability Popup**: Clicking directly on an enemy, ally,
-  or the active character themselves before priming any ability (while idle or
-  previewing a movement path) pops up a compact ability menu right where you
-  clicked showing all usable attacks (on enemies), ally-targeting abilities (on
-  allies), or self-targeting abilities and bag weapon swaps (on the acting
-  character). Hovering an icon previews damage on the target's bars and blinks
-  hit targets in damage-encoded colors; clicking executes immediately, and
-  right-clicking or clicking empty ground dismisses the popup.
-- **Clean Full-Portrait Hit Chance**: Targets above each ability are ordered
-  with the highest hit chance closest to the ability icon, displaying a large,
-  backgroundless hit chance (or yellow status chance) across the entire target
-  portrait so the portrait underneath stays clearly visible.
+- **One-Click Execution & Hover Priming**: Click any target portrait to use the
+  skill immediately, or hover it to prime the skill and update overlays across
+  the battlefield.
+- **Damage-Encoded Target Blink**: Hovering a target portrait or aiming an
+  attack blinks every affected target (including all AOE targets) by expected
+  impact: light/dark grey (armor), light/dark red (health), black (lethal),
+  blended colors for mixed damage, or yellow for non-damaging skills.
 
-## Build Notes
+## Click-to-Open Target Ability Popup
 
-Make the roster UI a bit wider, then put all the abilities and traits in a new
-column vertically laid out between the character panel and the stash/perks and
-formation sections.
-In the new space where abilties/traits were, add a new free form text field like
-the character name and title where the player can type notes about how that
-character's build should work.
+Clicking directly on an enemy, ally, or the active character while idle (or
+during movement preview) opens a compact ability popup at the cursor showing
+usable attacks, ally/self skills, and bag weapon swaps.
+Hovering previews damage and blinks targets; clicking executes immediately.
 
-Then in addition to this, make it so that left clicking the icons for stats that
-can be leveled up puts a little upward green arrow above the stat, and right
-clicking puts a downward red arrow.
-Clicking again removes this element.
-This is for the player to note to themselves what stats to prioritize on level
-up.
-Make it so that these settings / fields are kept when saving the game.
-Make it so that the stat prioritization icons and the notes are visible when
-selecting level up stats.
-In this screen, the notes should appear below the stat level up screen with a
-brown background.
+## Enemy Hit-Chance Overlay
 
-## Endgame Potential
-
-Adds an **Endgame Potential** checkbox toggle below the character stats panel on
-the roster screen. When enabled, the eight levelable attribute bars shrink
-slightly to display each stat's expected Level 11 value beside it, assuming the
-stat is chosen on every remaining level-up. The projection accounts for traits,
-permanent injuries, and talent stars (including Vanilla, Reforged, Hardened, and
-negative talent curves), while ignoring equipped gear and temporary injuries or
-effects.
-
-## Tactical Status Icons & Turn Order
-
-Optional (off by default; toggleable via MSU mod options **Show Tactical Status
-& Turn Order Strip**). Displays a compact strip of tactical combat indicators
-directly on every visible character on the battlefield (inspired by Unrecognized
-UI and Turn Order Numbers):
-
-- **Turn Order Number**: Shown in yellow as the first element of the strip (`1`,
-  `2`, `3`, etc. for remaining turns in the current round, or a dimmed `–` once
-  the unit has acted this round).
-- **Waited Indicator**: Shows an hourglass icon whenever a character has waited
-  their turn and is still waiting to finish acting this round.
-- **Status Effects & Injuries**: Displays icons for all active status effects
-  and temporary/semi injuries affecting the character.
-- **Configurable Layout, Scale & Opacity**: Displayed by default as a horizontal
-  row below each character, with MSU mod options to place it on top of the
-  character's head or in a vertical column to their left, adjust icon scale and
-  opacity, or toggle the overlay off.
-
-## Morale-Flag Health Blocks & Armor Bars
-
-Displays compact, backgroundless chunked health blocks and armor bars directly
-above each visible character's morale flag (matching the width of the morale
-flag and scaling with camera zoom):
-
-- **Chunked Health & Armor Blocks Overflowing Upward**: Health, **Body Armor**
-  (steel grey), and **Head Armor** (light silver) are all displayed as discrete
-  blocks of `40` points each (configurable via **Bar Block Size (HP / Armor)**),
-  3 blocks per row, with any remainder below the block size shown as a separate
-  smaller block. Large health or armor pools overflow upward across multiple
-  rows (for example, 5 rows for Unholds), while zero armor takes no space.
-- **Configurable Opacity (65% Default)**: Defaults to `65%` opacity (shared by
-  the bars, injury icons, and optional turn order numbers) and can be toggled or
-  adjusted via MSU mod options.
-- **Damage Previews**: When an attack targets or can hit an enemy (default slot
-  1 attack, hovered/selected skill, or hovered target portrait), expected armor
-  damage blinks (`1.5s`) across the affected chunked head/body armor blocks and
-  expected health damage is highlighted steadily in black across the exact
-  chunked health blocks that would be removed. Dual-hit skills like **Split
-  Man** preview damage on both the head and body armor blocks along with the
-  combined primary + secondary HP damage.
-- **Injury & Bleeding Icon Column**: Active combat injuries and bleeding are
-  displayed as larger icons in a vertical column right beside the health bars
-  on the side away from where the character is facing (left side for players
-  and allies, right side for enemies).
-- **Optional Turn Order Numbers Above Bars**: Toggleable via MSU mod options
-  (**Show Turn Order Numbers Above Health Bars**), displays each character's
-  turn order number directly above their bars using the same font (`Cinzel-Bold`),
-  size scaling, colors (with a brown outline), and waited `*` indicator as the
-  Turn Order Numbers mod, and sharing the same opacity slider.
+Shows a color-coded hit-chance percentage over targetable enemies (defaulting to
+the ability in slot `1` and live-updating on skill hover or selection).
 
 ## Ended-Turn Character Grey Tint
 
-Toggleable via MSU mod options (**Grey Tint Ended-Turn Characters**). Characters
-who have already ended their turn for the current round have their tactical map
-model slightly desaturated and dimmed grey so it is immediately clear who has
-already acted, automatically restoring to full color on the next round.
+Slightly desaturates and dims characters—including their baseplates—once they
+have ended their turn for the round, making remaining actors easy to spot at a
+glance.
+Restores cleanly on the next round, death, or when toggled off.
 
-## Compatability
+## Build Notes & Stat Priorities
 
-Should be compatible with Reforged and Hardened.
+- Moves traits and abilities into a dedicated single-column strip between the
+  character panel and the stash/perks view, freeing space for a persistent
+  **Build Notes** text field (also shown beneath the stat picker during
+  level-up).
+- Left-click any levelable stat icon to add a green up-arrow priority marker,
+  right-click for a red down-arrow, or click again to clear.
+  Both notes and priority arrows persist in savegames and are safe to remove.
+
+## Endgame Potential
+
+Adds an **Endgame Potential** toggle beneath the character stats panel showing
+each attribute's projected Level 11 value (assuming it is leveled every
+remaining level), accounting for traits, permanent injuries, and
+Vanilla/Reforged/Hardened talent star curves while ignoring gear and temporary
+effects.
+
+## Standalone Tactical Status Strip
+
+Optional (off by default).
+Displays a compact strip per unit containing its yellow turn-order number,
+waited hourglass icon, and active status/injury icons, configurable as a bottom
+row, top-of-head row, or left column with scale and opacity sliders.
+
+## Configuration & Compatibility
+
+- All tactical features are configurable via a 4-page **MSU Mod Options** menu
+  (*Health & Armor Bars*, *Turn Order Indicators*, *Combat HUD & Targeting*,
+  *Tactical Visuals*).
+- Requires **Modern Hooks** (`mod_modern_hooks >= 0.4.10`); **MSU** is
+  recommended for in-game configuration.
+- Compatible with Vanilla, **Reforged**, and **Hardened**.
+  Savegame-compatible and freely removable.
