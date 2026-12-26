@@ -99,6 +99,13 @@ TacticalScreen.prototype.createDIV = function( _parentDiv )
 	});
 	this.mQoL_MoraleBars.create(this.mContainer);
 
+	this.mQoL_StatusVisuals = new QoL_StatusVisuals(function()
+	{
+		if (self.mSQHandle !== null)
+			SQ.call(self.mSQHandle, 'QoL_requestStatusVisualsSync');
+	});
+	this.mQoL_StatusVisuals.create(this.mContainer);
+
 	this.mQoL_StatusOverlay = new QoL_StatusOverlay();
 	this.mQoL_StatusOverlay.create(this.mContainer);
 };
@@ -113,8 +120,16 @@ TacticalScreen.prototype.show = function()
 		this.mQoL_MoraleBars.refreshCenter();
 		this.mQoL_MoraleBars.applyAllTransforms();
 	}
+	if (this.mQoL_StatusVisuals !== null && this.mQoL_StatusVisuals !== undefined)
+	{
+		this.mQoL_StatusVisuals.refreshCenter();
+		this.mQoL_StatusVisuals.applyAllTransforms();
+	}
 	if (this.mSQHandle !== null)
+	{
 		SQ.call(this.mSQHandle, 'QoL_requestMoraleBarsSync');
+		SQ.call(this.mSQHandle, 'QoL_requestStatusVisualsSync');
+	}
 };
 
 QoLCollection.Hooks.TacticalScreen_hide = TacticalScreen.prototype.hide;
@@ -128,6 +143,8 @@ TacticalScreen.prototype.hide = function()
 		this.mQoL_HitchanceOverlay.clear();
 	if (this.mQoL_MoraleBars !== null && this.mQoL_MoraleBars !== undefined)
 		this.mQoL_MoraleBars.clear();
+	if (this.mQoL_StatusVisuals !== null && this.mQoL_StatusVisuals !== undefined)
+		this.mQoL_StatusVisuals.clear();
 	if (this.mQoL_StatusOverlay !== null && this.mQoL_StatusOverlay !== undefined)
 		this.mQoL_StatusOverlay.clear();
 	QoLCollection.CharacterRects = [];
@@ -160,6 +177,11 @@ TacticalScreen.prototype.destroyDIV = function()
 	{
 		this.mQoL_MoraleBars.destroy();
 		this.mQoL_MoraleBars = null;
+	}
+	if (this.mQoL_StatusVisuals !== null && this.mQoL_StatusVisuals !== undefined)
+	{
+		this.mQoL_StatusVisuals.destroy();
+		this.mQoL_StatusVisuals = null;
 	}
 	if (this.mQoL_StatusOverlay !== null && this.mQoL_StatusOverlay !== undefined)
 	{
@@ -263,6 +285,25 @@ TacticalScreen.prototype.QoL_clearMoraleBars = function()
 {
 	if (this.mQoL_MoraleBars !== null)
 		this.mQoL_MoraleBars.clear();
+};
+
+// Squirrel -> JS endpoints: Diegetic On-Character Status Visuals
+TacticalScreen.prototype.QoL_setStatusVisuals = function( _entries )
+{
+	if (this.mQoL_StatusVisuals !== null)
+		this.mQoL_StatusVisuals.setEntries(_entries);
+};
+
+TacticalScreen.prototype.QoL_updateStatusVisualsCamera = function( _cam )
+{
+	if (this.mQoL_StatusVisuals !== null)
+		this.mQoL_StatusVisuals.updateCamera(_cam);
+};
+
+TacticalScreen.prototype.QoL_clearStatusVisuals = function()
+{
+	if (this.mQoL_StatusVisuals !== null)
+		this.mQoL_StatusVisuals.clear();
 };
 
 // Squirrel -> JS endpoint: Compact Vertical HUD (Hide Bottom Turn Order Bar) & Turn Order Button

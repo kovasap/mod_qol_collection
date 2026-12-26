@@ -96,6 +96,19 @@ have ended their turn for the round, making remaining actors easy to spot at a
 glance.
 Restores cleanly on the next round, death, or when toggled off.
 
+## On-Character Status Visuals
+
+Adds persistent, diegetic visual cues directly on character models for common
+Vanilla, Reforged, and Hardened status effects that lack on-model sprites—such
+as Staggered (backward recoil tilt & motion arcs), Overwhelmed (stacking inward
+chevrons), Goblin/Spider Poison, Bleeding, Shellshocked, Debilitated,
+Taunt/Taunted, Riposte/Return Favor/Rebuke, Indomitable, Adrenaline, Killing
+Frenzy, Dodge, Hooked Shield, Dismantled/Dented Armor, Frostbound/Grave Chill,
+Rattled/Worn Down/Deep Impact, Bone Plating, Taking Aim, Disrupted Flow, and
+Warded/Cursed.
+All 20 visual groups are enabled by default and individually toggleable in the
+**Status Visuals** settings page with an opacity slider.
+
 ## Build Notes & Stat Priorities
 
 - Moves traits and abilities into a dedicated single-column strip between the
@@ -123,9 +136,9 @@ row, top-of-head row, or left column with scale and opacity sliders.
 
 ## Configuration & Compatibility
 
-- All tactical features are configurable via a 4-page **MSU Mod Options** menu
+- All tactical features are configurable via a 5-page **MSU Mod Options** menu
   (*Health & Armor Bars*, *Turn Order Indicators*, *Combat HUD & Targeting*,
-  *Tactical Visuals*).
+  *Tactical Visuals*, *Status Visuals*).
 - Requires **Modern Hooks** (`mod_modern_hooks >= 0.4.10`); **MSU** is
   recommended for in-game configuration.
 - Compatible with Vanilla, **Reforged**, and **Hardened**.

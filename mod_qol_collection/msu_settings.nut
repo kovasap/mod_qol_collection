@@ -29,6 +29,11 @@ local onSettingChanged = function( _oldValue )
 	{
 		::QoLCollection.EndedTurnTint.onSettingChanged();
 	}
+
+	if ("StatusVisuals" in ::QoLCollection)
+	{
+		::QoLCollection.StatusVisuals.onSettingChanged();
+	}
 };
 
 // ============================================================================
@@ -309,4 +314,177 @@ visualsPage.addRangeSetting(
 	0.05,
 	"Status Strip Opacity",
 	"Transparency of the tactical status/injury icon strip (0.15 = very transparent, 1.0 = fully opaque)."
+).addAfterChangeCallback(onSettingChanged);
+
+// ============================================================================
+// Page 5: On-Character Status Visuals
+// ============================================================================
+local statusVisPage = ::QoLCollection.Mod.ModSettings.addPage("StatusVisuals", "Status Visuals");
+
+statusVisPage.addTitle("QoL_Title_StatusVisMaster", "On-Character Status Indicators");
+
+statusVisPage.addBooleanSetting(
+	"EnableStatusVisuals",
+	::QoLCollection.Defaults.EnableStatusVisuals,
+	"Enable On-Character Status Visuals",
+	"Render persistent diegetic visual cues directly on characters for combat status effects that lack native map indicators (Staggered, Overwhelmed, Poison, Bleeding, Riposte, Indomitable, and more)."
+).addAfterChangeCallback(onSettingChanged);
+
+statusVisPage.addRangeSetting(
+	"StatusVisualsOpacity",
+	::QoLCollection.Defaults.StatusVisualsOpacity,
+	0.2,
+	1.0,
+	0.05,
+	"Status Visuals Opacity",
+	"Overall opacity of the on-character status visual overlays (0.9 = default)."
+).addAfterChangeCallback(onSettingChanged);
+
+statusVisPage.addDivider("QoL_Divider_StatusVisDebuffs");
+statusVisPage.addTitle("QoL_Title_StatusVisDebuffs", "Combat Debuffs & DoTs");
+
+statusVisPage.addBooleanSetting(
+	"StatusVis_Staggered",
+	::QoLCollection.Defaults.StatusVis_Staggered,
+	"Staggered (Recoil Tilt & Arcs)",
+	"Tilt staggered characters slightly backward on their heels with curved impact recoil arcs behind their shoulders."
+).addAfterChangeCallback(onSettingChanged);
+
+statusVisPage.addBooleanSetting(
+	"StatusVis_Overwhelmed",
+	::QoLCollection.Defaults.StatusVis_Overwhelmed,
+	"Overwhelmed (Stacking Pressure Chevrons)",
+	"Show inward-pointing orange-red pressure chevrons around the upper shoulders matching the current Overwhelmed stack count."
+).addAfterChangeCallback(onSettingChanged);
+
+statusVisPage.addBooleanSetting(
+	"StatusVis_Poison",
+	::QoLCollection.Defaults.StatusVis_Poison,
+	"Poisoned (Goblin Haze & Spider Venom)",
+	"Show rising toxic yellow-green wisps for Goblin Poison and dripping dark-green venom droplets for Spider Poison."
+).addAfterChangeCallback(onSettingChanged);
+
+statusVisPage.addBooleanSetting(
+	"StatusVis_Bleeding",
+	::QoLCollection.Defaults.StatusVis_Bleeding,
+	"Bleeding (Falling Blood Drops)",
+	"Show animated falling crimson blood droplets on actively bleeding characters (scaled by bleed stacks)."
+).addAfterChangeCallback(onSettingChanged);
+
+statusVisPage.addBooleanSetting(
+	"StatusVis_Shellshocked",
+	::QoLCollection.Defaults.StatusVis_Shellshocked,
+	"Shellshocked (Ringing Shockwaves)",
+	"Show softly pulsing concentric shockwave arcs beside the head of shellshocked units."
+).addAfterChangeCallback(onSettingChanged);
+
+statusVisPage.addBooleanSetting(
+	"StatusVis_Debilitated",
+	::QoLCollection.Defaults.StatusVis_Debilitated,
+	"Debilitated (Cracked Blade Glyph)",
+	"Show a small cracked-sword indicator near the weapon arm of debilitated units."
+).addAfterChangeCallback(onSettingChanged);
+
+statusVisPage.addBooleanSetting(
+	"StatusVis_Taunt",
+	::QoLCollection.Defaults.StatusVis_Taunt,
+	"Taunted & Taunting (Aggro Mark / Ring)",
+	"Show a pulsing red aggro mark above taunted enemies and a bold crimson shield-ring around the taunting character's base."
+).addAfterChangeCallback(onSettingChanged);
+
+statusVisPage.addDivider("QoL_Divider_StatusVisStances");
+statusVisPage.addTitle("QoL_Title_StatusVisStances", "Active Stances & Buffs");
+
+statusVisPage.addBooleanSetting(
+	"StatusVis_Riposte",
+	::QoLCollection.Defaults.StatusVis_Riposte,
+	"Riposte / Return Favor / Rebuke (Counter Glint)",
+	"Show a glinting metallic crossed-blade counter indicator on the weapon arm for Riposte, Reforged Return Favor, and Hardened Rebuke."
+).addAfterChangeCallback(onSettingChanged);
+
+statusVisPage.addBooleanSetting(
+	"StatusVis_Indomitable",
+	::QoLCollection.Defaults.StatusVis_Indomitable,
+	"Indomitable (Iron Fortress Brace)",
+	"Frame indomitable units with heavy bronze-gold fortress brackets around their baseplate and shoulders."
+).addAfterChangeCallback(onSettingChanged);
+
+statusVisPage.addBooleanSetting(
+	"StatusVis_Adrenaline",
+	::QoLCollection.Defaults.StatusVis_Adrenaline,
+	"Adrenaline (Rising Speed Lines)",
+	"Show bright rising speed streaks on characters primed with Adrenaline."
+).addAfterChangeCallback(onSettingChanged);
+
+statusVisPage.addBooleanSetting(
+	"StatusVis_KillingFrenzy",
+	::QoLCollection.Defaults.StatusVis_KillingFrenzy,
+	"Killing Frenzy (Battle Embers)",
+	"Show subtle flickering crimson and amber embers around characters in a Killing Frenzy."
+).addAfterChangeCallback(onSettingChanged);
+
+statusVisPage.addBooleanSetting(
+	"StatusVis_Dodge",
+	::QoLCollection.Defaults.StatusVis_Dodge,
+	"Dodge (Wind-Streak Afterimage)",
+	"Show subtle wind-streak lines behind the shoulders while Dodge is actively granting defense."
+).addAfterChangeCallback(onSettingChanged);
+
+statusVisPage.addDivider("QoL_Divider_StatusVisOverhaul");
+statusVisPage.addTitle("QoL_Title_StatusVisOverhaul", "Reforged & Hardened Effects");
+
+statusVisPage.addBooleanSetting(
+	"StatusVis_HookedShield",
+	::QoLCollection.Defaults.StatusVis_HookedShield,
+	"Hooked Shield (Pulled Shield & Red X)",
+	"Tilt and shift a hooked shield outward with a crisp red cross overlay."
+).addAfterChangeCallback(onSettingChanged);
+
+statusVisPage.addBooleanSetting(
+	"StatusVis_ArmorDamage",
+	::QoLCollection.Defaults.StatusVis_ArmorDamage,
+	"Dismantled & Dented Armor (Fracture Cracks)",
+	"Show bright orange armor fracture lines over the chest/helmet for Dismantled Armor and Dented Armor."
+).addAfterChangeCallback(onSettingChanged);
+
+statusVisPage.addBooleanSetting(
+	"StatusVis_Cold",
+	::QoLCollection.Defaults.StatusVis_Cold,
+	"Frostbound & Grave Chill (Ice Crystals)",
+	"Show pale icy-blue frost crystals around the shoulders and baseplate for Frostbound and Grave Chill."
+).addAfterChangeCallback(onSettingChanged);
+
+statusVisPage.addBooleanSetting(
+	"StatusVis_FatigueDebuffs",
+	::QoLCollection.Defaults.StatusVis_FatigueDebuffs,
+	"Rattled / Worn Down / Deep Impact",
+	"Show trembling jitter arcs around the head for Rattled and heavy downward sweat/weight arcs for Worn Down and Deep Impact."
+).addAfterChangeCallback(onSettingChanged);
+
+statusVisPage.addBooleanSetting(
+	"StatusVis_BonePlating",
+	::QoLCollection.Defaults.StatusVis_BonePlating,
+	"Bone Plating (Intact Bone Pip)",
+	"Show a small pale bone-shield emblem on the chest while Bone Plating is intact and ready to absorb a hit."
+).addAfterChangeCallback(onSettingChanged);
+
+statusVisPage.addBooleanSetting(
+	"StatusVis_TakingAim",
+	::QoLCollection.Defaults.StatusVis_TakingAim,
+	"Taking Aim (Crosshair Reticle)",
+	"Show a crisp golden crosshair reticle near the weapon when Taking Aim is active."
+).addAfterChangeCallback(onSettingChanged);
+
+statusVisPage.addBooleanSetting(
+	"StatusVis_DisruptedFlow",
+	::QoLCollection.Defaults.StatusVis_DisruptedFlow,
+	"Disrupted Flow (Stacking Broken-Wave Pips)",
+	"Show stacking jagged amber broken-wave pips matching Disrupted Flow stacks."
+).addAfterChangeCallback(onSettingChanged);
+
+statusVisPage.addBooleanSetting(
+	"StatusVis_WardCurse",
+	::QoLCollection.Defaults.StatusVis_WardCurse,
+	"Warded & Cursed (Ward Ring / Hex Wisps)",
+	"Show a pale-blue protective base ring for Warded and rising dark-violet hex wisps for Cursed."
 ).addAfterChangeCallback(onSettingChanged);

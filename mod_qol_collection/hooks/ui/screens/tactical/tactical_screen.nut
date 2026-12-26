@@ -85,6 +85,12 @@
 			::QoLCollection.MoraleBars.onRequestSync();
 	}}.QoL_requestMoraleBarsSync;
 
+	q.QoL_requestStatusVisualsSync <- { function QoL_requestStatusVisualsSync()
+	{
+		if ("StatusVisuals" in ::QoLCollection)
+			::QoLCollection.StatusVisuals.onRequestSync();
+	}}.QoL_requestStatusVisualsSync;
+
 	q.QoL_onTurnOrderButtonHover <- { function QoL_onTurnOrderButtonHover( _hovered )
 	{
 		if ("MoraleBars" in ::QoLCollection)

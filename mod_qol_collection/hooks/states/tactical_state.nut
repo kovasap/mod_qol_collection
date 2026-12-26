@@ -6,6 +6,7 @@
 		::QoLCollection.HitchanceOverlay.reset();
 		::QoLCollection.StatusOverlay.reset();
 		::QoLCollection.MoraleBars.reset();
+		::QoLCollection.StatusVisuals.reset();
 		::QoLCollection.EndedTurnTint.reset("initMap");
 		__original();
 	}}.initMap;
@@ -17,6 +18,7 @@
 		::QoLCollection.HitchanceOverlay.clear();
 		::QoLCollection.StatusOverlay.clear();
 		::QoLCollection.MoraleBars.clear();
+		::QoLCollection.StatusVisuals.clear();
 		::QoLCollection.EndedTurnTint.restoreAll("onBattleEnded");
 		__original();
 	}}.onBattleEnded;
@@ -28,12 +30,14 @@
 		::QoLCollection.HitchanceOverlay.clear();
 		::QoLCollection.StatusOverlay.clear();
 		::QoLCollection.MoraleBars.clear();
+		::QoLCollection.StatusVisuals.clear();
 		::QoLCollection.EndedTurnTint.restoreAll("onFinish");
 		::QoLCollection.OneClick.reset();
 		::QoLCollection.ActionList.reset();
 		::QoLCollection.HitchanceOverlay.reset();
 		::QoLCollection.StatusOverlay.reset();
 		::QoLCollection.MoraleBars.reset();
+		::QoLCollection.StatusVisuals.reset();
 		::QoLCollection.EndedTurnTint.reset("onFinish");
 		__original();
 	}}.onFinish;
@@ -45,6 +49,7 @@
 		::QoLCollection.HitchanceOverlay.clear();
 		::QoLCollection.StatusOverlay.clear();
 		::QoLCollection.MoraleBars.clear();
+		::QoLCollection.StatusVisuals.clear();
 		::QoLCollection.EndedTurnTint.restoreAll("showCharacterScreen");
 		__original(_forced);
 	}}.showCharacterScreen;
@@ -63,12 +68,16 @@
 	{
 		__original();
 		::QoLCollection.MoraleBars.syncPositionsNow();
+		::QoLCollection.StatusVisuals.syncPositionsNow();
+		::QoLCollection.StatusVisuals.ensureAllPoses();
 		::QoLCollection.EndedTurnTint.ensureAllTinted(false);
 	}}.onUpdate;
 
 	q.onRender = @(__original) { function onRender()
 	{
 		::QoLCollection.MoraleBars.syncPositionsNow();
+		::QoLCollection.StatusVisuals.syncPositionsNow();
+		::QoLCollection.StatusVisuals.ensureAllPoses();
 		::QoLCollection.EndedTurnTint.ensureAllTinted(false);
 		__original();
 	}}.onRender;
@@ -114,6 +123,7 @@
 		if (_mouse.getID() == 6 || _mouse.getID() == 7)
 		{
 			::QoLCollection.MoraleBars.syncPositionsNow();
+			::QoLCollection.StatusVisuals.syncPositionsNow();
 		}
 		return ret;
 	}}.onMouseInput;

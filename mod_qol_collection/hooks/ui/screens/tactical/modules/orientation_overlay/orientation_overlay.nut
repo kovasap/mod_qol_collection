@@ -9,6 +9,7 @@
 		::QoLCollection.HitchanceOverlay.onFrame();
 		::QoLCollection.StatusOverlay.onFrame();
 		::QoLCollection.MoraleBars.onFrame();
+		::QoLCollection.StatusVisuals.onFrame();
 		::QoLCollection.EndedTurnTint.onFrame();
 	}}.update;
 

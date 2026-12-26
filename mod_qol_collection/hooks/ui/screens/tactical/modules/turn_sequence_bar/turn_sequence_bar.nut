@@ -7,6 +7,7 @@
 		::QoLCollection.HitchanceOverlay.markDirty(true);
 		::QoLCollection.StatusOverlay.markDirty(true);
 		::QoLCollection.MoraleBars.markDirty(true);
+		::QoLCollection.StatusVisuals.markDirty(true);
 		::QoLCollection.EndedTurnTint.markDirty();
 		__original(_force);
 	}}.initNextTurn;
@@ -19,6 +20,7 @@
 		::QoLCollection.HitchanceOverlay.markDirty(true);
 		::QoLCollection.StatusOverlay.markDirty(true);
 		::QoLCollection.MoraleBars.markDirty(true);
+		::QoLCollection.StatusVisuals.markDirty(true);
 		::QoLCollection.EndedTurnTint.markDirty();
 		__original();
 	}}.initNextTurnBecauseOfWait;
@@ -31,6 +33,7 @@
 		::QoLCollection.HitchanceOverlay.clear();
 		::QoLCollection.StatusOverlay.markDirty(true);
 		::QoLCollection.MoraleBars.markDirty(true);
+		::QoLCollection.StatusVisuals.markDirty(true);
 		::QoLCollection.EndedTurnTint.restoreAll("initNextRound");
 		::QoLCollection.EndedTurnTint.markDirty();
 		__original();
@@ -42,6 +45,7 @@
 		::QoLCollection.HitchanceOverlay.markDirty();
 		::QoLCollection.StatusOverlay.markDirty(true);
 		::QoLCollection.MoraleBars.markDirty(true);
+		::QoLCollection.StatusVisuals.markDirty(true);
 		::QoLCollection.OneClick.markDirty();
 		::QoLCollection.ActionList.markDirty();
 	}}.removeEntity;
@@ -52,6 +56,7 @@
 		::QoLCollection.HitchanceOverlay.markDirty();
 		::QoLCollection.StatusOverlay.markDirty();
 		::QoLCollection.MoraleBars.markDirty();
+		::QoLCollection.StatusVisuals.markDirty();
 		::QoLCollection.OneClick.markDirty();
 		::QoLCollection.ActionList.markDirty();
 	}}.updateEntity;

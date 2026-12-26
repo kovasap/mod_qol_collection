@@ -7,6 +7,7 @@
 			::QoLCollection.HitchanceOverlay.markDirty();
 			::QoLCollection.StatusOverlay.markDirty();
 			::QoLCollection.MoraleBars.markDirty();
+			::QoLCollection.StatusVisuals.markDirty();
 			::QoLCollection.OneClick.markDirty();
 			::QoLCollection.ActionList.markDirty();
 		}
@@ -18,6 +19,7 @@
 		if (::Tactical.isActive())
 		{
 			::QoLCollection.EndedTurnTint.ensureAllTinted(true);
+			::QoLCollection.StatusVisuals.ensureAllPoses();
 		}
 	}}.onMovementStart;
 
@@ -27,6 +29,7 @@
 		if (::Tactical.isActive())
 		{
 			::QoLCollection.EndedTurnTint.ensureAllTinted(true);
+			::QoLCollection.StatusVisuals.ensureAllPoses();
 		}
 		return ret;
 	}}.onMovementStep;
@@ -37,9 +40,11 @@
 		if (::Tactical.isActive())
 		{
 			::QoLCollection.EndedTurnTint.ensureAllTinted(true);
+			::QoLCollection.StatusVisuals.ensureAllPoses();
 			::QoLCollection.HitchanceOverlay.markDirty(true);
 			::QoLCollection.StatusOverlay.markDirty();
 			::QoLCollection.MoraleBars.markDirty();
+			::QoLCollection.StatusVisuals.markDirty();
 			::QoLCollection.OneClick.markDirty();
 			::QoLCollection.ActionList.markDirty(true);
 		}
@@ -58,7 +63,10 @@
 	{
 		local ret = __original(_attacker, _skill, _hitInfo);
 		if (::Tactical.isActive())
+		{
 			::QoLCollection.MoraleBars.markDirty();
+			::QoLCollection.StatusVisuals.markDirty();
+		}
 		return ret;
 	}}.onDamageReceived;
 
@@ -73,7 +81,10 @@
 	{
 		__original();
 		if (::Tactical.isActive())
+		{
 			::QoLCollection.MoraleBars.markDirty(true);
+			::QoLCollection.StatusVisuals.markDirty(true);
+		}
 	}}.onFactionChanged;
 
 	q.addDefaultStatusSprites = @(__original) { function addDefaultStatusSprites()
@@ -96,6 +107,8 @@
 		if (::Tactical.isActive())
 		{
 			::QoLCollection.EndedTurnTint.restoreActor(this, "kill");
+			::QoLCollection.StatusVisuals.restoreActorPoses(this);
+			::QoLCollection.StatusVisuals.markDirty(true);
 			::QoLCollection.MoraleBars.hideActorWorldSprites(this);
 			::QoLCollection.MoraleBars.markDirty(true);
 		}
@@ -108,6 +121,8 @@
 		if (::Tactical.isActive())
 		{
 			::QoLCollection.EndedTurnTint.restoreActor(this, "onDeath");
+			::QoLCollection.StatusVisuals.restoreActorPoses(this);
+			::QoLCollection.StatusVisuals.markDirty(true);
 			::QoLCollection.MoraleBars.hideActorWorldSprites(this);
 			::QoLCollection.MoraleBars.markDirty(true);
 		}
@@ -155,12 +170,21 @@
 	q.onAppearanceChanged = @(__original) { function onAppearanceChanged( _appearance, _setDirty = true )
 	{
 		local wasTinted = ::Tactical.isActive() && ::QoLCollection.EndedTurnTint.isTinted(this);
-		if (wasTinted)
+		local wasPosed = ::Tactical.isActive() && ::QoLCollection.StatusVisuals.isPosed(this);
+		if (wasTinted || wasPosed)
 		{
-			::QoLCollection.EndedTurnTint.restoreActor(this, "onAppearanceChanged");
+			if (wasTinted)
+				::QoLCollection.EndedTurnTint.restoreActor(this, "onAppearanceChanged");
+			if (wasPosed)
+				::QoLCollection.StatusVisuals.restoreActorPoses(this);
 			__original(_appearance, false);
-			if (this.isAlive() && ::QoLCollection.getSetting("TintEndedTurnCharacters") == true)
-				::QoLCollection.EndedTurnTint.applyTint(this);
+			if (this.isAlive())
+			{
+				if (wasTinted && ::QoLCollection.getSetting("TintEndedTurnCharacters") == true)
+					::QoLCollection.EndedTurnTint.applyTint(this);
+				if (wasPosed)
+					::QoLCollection.StatusVisuals.markDirty(true);
+			}
 			if (_setDirty)
 				this.setDirty(true);
 			return;

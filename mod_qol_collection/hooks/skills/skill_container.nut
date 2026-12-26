@@ -10,6 +10,7 @@
 				::QoLCollection.HitchanceOverlay.markDirty();
 				::QoLCollection.StatusOverlay.markDirty();
 				::QoLCollection.MoraleBars.markDirty();
+				::QoLCollection.StatusVisuals.markDirty();
 				::QoLCollection.OneClick.markDirty();
 				::QoLCollection.ActionList.markDirty();
 			}

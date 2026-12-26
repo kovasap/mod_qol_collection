@@ -3,6 +3,7 @@
 ::Hooks.registerJS("ui/mods/mod_qol_collection/qol_hitchance_overlay.js");
 ::Hooks.registerJS("ui/mods/mod_qol_collection/qol_status_overlay.js");
 ::Hooks.registerJS("ui/mods/mod_qol_collection/qol_morale_bars.js");
+::Hooks.registerJS("ui/mods/mod_qol_collection/qol_status_visuals.js");
 ::Hooks.registerJS("ui/mods/mod_qol_collection/qol_ability_bar.js");
 ::Hooks.registerJS("ui/mods/mod_qol_collection/qol_action_list.js");
 ::Hooks.registerJS("ui/mods/mod_qol_collection/js_hooks/tactical_screen.js");
@@ -25,6 +26,7 @@ if (::QoLCollection.Mod != null)
 ::include("mod_qol_collection/hitchance_overlay.nut");
 ::include("mod_qol_collection/status_overlay.nut");
 ::include("mod_qol_collection/morale_bars.nut");
+::include("mod_qol_collection/status_visuals.nut");
 ::include("mod_qol_collection/ended_turn_tint.nut");
 ::include("mod_qol_collection/one_click_abilities.nut");
 ::include("mod_qol_collection/action_list.nut");
