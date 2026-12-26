@@ -800,8 +800,8 @@
 
 ::QoLCollection.HitchanceOverlay.reset();
 
-// Suppress Reforged's duplicate hit-chance overlay during SkillSelected when our overlay is active,
-// so its opaque hoverable label never blocks clicking targets while aiming an ability.
+// Suppress Reforged's duplicate hit-chance overlay during SkillSelected or active QoL skill/target
+// hover previews when our overlay is active, so its labels never overlap or block clicking targets.
 if (("Reforged" in ::getroottable()) && ::Reforged != null
 	&& ("HitchanceOverlay" in ::Reforged) && ::Reforged.HitchanceOverlay != null
 	&& ("getSubject" in ::Reforged.HitchanceOverlay))
@@ -811,10 +811,14 @@ if (("Reforged" in ::getroottable()) && ::Reforged != null
 	{
 		if (::QoLCollection.getSetting("EnableBaseHitchanceOverlay") == true
 			&& ::Tactical.isActive()
-			&& ("State" in ::Tactical) && ::Tactical.State != null
-			&& ::Tactical.State.getCurrentActionState() == ::Const.Tactical.ActionState.SkillSelected)
+			&& ("State" in ::Tactical) && ::Tactical.State != null)
 		{
-			return null;
+			local qolState = ::QoLCollection.HitchanceOverlay.__State;
+			local qolPreviewing = (qolState != null && (qolState.HoveredBarSkillID != null || qolState.PreviewSkill != null));
+			if (qolPreviewing || ::Tactical.State.getCurrentActionState() == ::Const.Tactical.ActionState.SkillSelected)
+			{
+				return null;
+			}
 		}
 		local fn = origRFGetSubject.bindenv(this);
 		return fn();

@@ -30,7 +30,10 @@
 		if (!_skill.isAttack() || !_target.isAlive() || !_target.isPlacedOnMap() || !_target.isAttackable())
 			return null;
 
+		local savedHitChanceBonus = ("m" in _skill && "HitChanceBonus" in _skill.m) ? _skill.m.HitChanceBonus : null;
 		local p = _attacker.getSkills().buildPropertiesForUse(_skill, _target);
+		if (savedHitChanceBonus != null)
+			_skill.m.HitChanceBonus = savedHitChanceBonus;
 		if (p.DamageTotalMult <= 0.0)
 			return null;
 
@@ -58,9 +61,21 @@
 		local hasNineLives = (nineLives != null && !nineLives.isSpent());
 		local isLethalAllowed = canDie && !hasNineLives;
 
-		// Headshot chance (supporting Hardened's target-aware Temp context when present)
+		// Headshot chance (supporting Hardened 1.28+'s getHeadHitchance and older Temp context)
 		local headChanceRaw;
-		if (("Hardened" in ::getroottable()) && ::Hardened != null && ("Temp" in ::Hardened) && ::Hardened.Temp != null)
+		if ("getHeadHitchance" in p)
+		{
+			try
+			{
+				headChanceRaw = p.getHeadHitchance(::Const.BodyPart.Head, _attacker, _skill, _target);
+			}
+			catch (err)
+			{
+				headChanceRaw = p.getHitchance(::Const.BodyPart.Head);
+			}
+		}
+		else if (("Hardened" in ::getroottable()) && ::Hardened != null && ("Temp" in ::Hardened) && ::Hardened.Temp != null
+			&& ("TargetToBeHit" in ::Hardened.Temp) && ("SkillToBeHitWith" in ::Hardened.Temp) && ("UserWantingToHit" in ::Hardened.Temp))
 		{
 			local oldT = ::Hardened.Temp.TargetToBeHit;
 			local oldS = ::Hardened.Temp.SkillToBeHitWith;
@@ -120,7 +135,7 @@
 		}
 
 		// Read-only body armor attachment checks (avoiding Bone Plating state mutation)
-		local bodyBlockedByBonePlating = false;
+		local bodyBlockedByBonePlating = (directFrac < 1.0 && _target.getSkills().hasSkill("effects.rf_bone_platings"));
 		local bodyDirectMultBonus = 1.0;
 		local bodyMeleeMultBonus = 1.0;
 		local bodyRangedMultBonus = 1.0;

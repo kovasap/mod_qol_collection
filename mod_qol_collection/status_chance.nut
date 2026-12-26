@@ -74,7 +74,10 @@
 				if (this.unwrapItem(other.getItem()) != myItem)
 					continue;
 
+				local savedOtherHCB = ("m" in other && "HitChanceBonus" in other.m) ? other.m.HitChanceBonus : null;
 				local otherProps = _attacker.getSkills().buildPropertiesForUse(other, _target);
+				if (savedOtherHCB != null)
+					other.m.HitChanceBonus = savedOtherHCB;
 				if (otherProps.DamageTotalMult > maxSiblingMult)
 					maxSiblingMult = otherProps.DamageTotalMult;
 			}
@@ -361,7 +364,10 @@
 		if (!_skill.isTargeted() || !_target.isAlive() || !_target.isPlacedOnMap() || !_target.isAttackable())
 			return null;
 
+		local savedHCB = ("m" in _skill && "HitChanceBonus" in _skill.m) ? _skill.m.HitChanceBonus : null;
 		local p = _attacker.getSkills().buildPropertiesForUse(_skill, _target);
+		if (savedHCB != null)
+			_skill.m.HitChanceBonus = savedHCB;
 		if (!this.isReducedOrZeroDamage(_attacker, _skill, _target, p))
 			return null;
 
