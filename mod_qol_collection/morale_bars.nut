@@ -19,7 +19,16 @@
 	__State = null,
 	__TurnOrderHovered = false,
 	__TurnOrderForcedOn = null,
+	__MinimalModeForced = null,
+	__LoggedStandaloneTurnOrder = false,
+	__SuppressSettingClear = false,
 	__LastHudLayoutKey = null,
+
+	function hasStandaloneTurnOrderMod()
+	{
+		return ("Hooks" in ::getroottable()) && ::Hooks != null
+			&& (::Hooks.hasMod("mod_turn_order") || ::Hooks.hasMod("mod_turn_order_numbers"));
+	}
 
 	// World-unit geometry centered on the character torso at Zoom = 1
 	ArcBoxWorld = 96.0,
@@ -102,6 +111,8 @@
 	{
 		if (_actor == null)
 			return;
+		if (::QoLCollection.getSetting("MoraleBarsDrawBehindSprites") != true)
+			return;
 		this.initSpriteTable();
 		if (_actor.hasSprite("qb0"))
 			return;
@@ -115,10 +126,19 @@
 		}
 	}
 
-	function appendWorldSpriteIgnores( _path )
+	function appendWorldSpriteIgnores( _path, _actor = null )
 	{
 		if (_path == null || typeof _path != "string")
 			return _path;
+		if (_actor != null)
+		{
+			if (!_actor.hasSprite("qb0"))
+				return _path;
+		}
+		else if (::QoLCollection.getSetting("MoraleBarsDrawBehindSprites") != true)
+		{
+			return _path;
+		}
 		if (this.WorldIgnoreSuffix == "")
 			this.initSpriteTable();
 		if (_path.find("tacticalentity(") == 0 && _path.len() > 1 && _path.slice(_path.len() - 1) == ")")
@@ -180,6 +200,9 @@
 			LastContentKey = null,
 			LastPositionKey = null,
 			LastTurnOrderSig = null,
+			LastMovePreviewKey = "",
+			LastHoveredAllyID = 0,
+			LastMoveSkillsSig = "",
 			LastCamLevel = -999,
 			LastHideTrees = null,
 			TrackedActors = [],
@@ -190,8 +213,48 @@
 			HadHeadArmor = {},
 			HadBodyArmor = {},
 			HasEntries = false,
-			LoggedInit = false
+			LoggedInit = false,
+			OddColShift = null
 		};
+	}
+
+	// Determines whether odd-X hex columns are shifted +0.5 hex North (+1) or -0.5 hex South (-1)
+	// directly from Battle Brothers' own hex adjacency so ground-plane depth sorting is exact.
+	function getOddColShift()
+	{
+		if (this.__State != null && this.__State.OddColShift != null)
+			return this.__State.OddColShift;
+
+		local shift = 1;
+		try
+		{
+			local t0 = ::Tactical.getTileSquare(0, 1);
+			if (t0 != null && t0.hasNextTile(::Const.Direction.NE))
+			{
+				local ne = t0.getNextTile(::Const.Direction.NE);
+				shift = (ne.SquareCoords.Y == t0.SquareCoords.Y) ? 1 : -1;
+			}
+		}
+		catch (err)
+		{
+		}
+
+		if (this.__State != null)
+			this.__State.OddColShift = shift;
+		return shift;
+	}
+
+	// Computes CSS z-index matching Battle Brothers' exact isometric occlusion order:
+	// characters further south (smaller ground-plane half-row, visually in front and occluding
+	// units behind them, including high-ground units overlapping northern units) draw on top.
+	// On the same ground row, higher elevation (tile.Level) draws on top.
+	function computeTileZIndex( _tile )
+	{
+		if (_tile == null)
+			return 1000;
+		local sq = _tile.SquareCoords;
+		local halfRow = sq.Y * 2 + (((sq.X & 1) != 0) ? this.getOddColShift() : 0);
+		return (200 - halfRow) * 10 + _tile.Level;
 	}
 
 	function onRequestSync()
@@ -218,13 +281,76 @@
 		if (_force)
 		{
 			this.__State.LastContentKey = null;
+			this.__State.LastComputeTime = -1.0;
 		}
+	}
+
+	function onSettingChanged()
+	{
+		if (this.__SuppressSettingClear)
+		{
+			this.markDirty(true);
+			this.syncHudLayout(true);
+			return;
+		}
+		this.__TurnOrderForcedOn = null;
+		this.__MinimalModeForced = null;
+		this.clear();
+		this.markDirty(true);
+		this.syncHudLayout(true);
+	}
+
+	function isMinimalMode()
+	{
+		if (::QoLCollection.Mod != null && "ModSettings" in ::QoLCollection.Mod && ::QoLCollection.Mod.ModSettings != null)
+		{
+			return ::QoLCollection.getSetting("MinimalBattlefieldUI") == true;
+		}
+		if (this.__MinimalModeForced != null)
+			return this.__MinimalModeForced;
+		return ::QoLCollection.getSetting("MinimalBattlefieldUI") == true;
+	}
+
+	function toggleMinimalMode()
+	{
+		if (this.__State == null)
+			this.reset();
+		local next = !this.isMinimalMode();
+		this.__MinimalModeForced = next;
+
+		if (::QoLCollection.Mod != null && "ModSettings" in ::QoLCollection.Mod && ::QoLCollection.Mod.ModSettings != null)
+		{
+			this.__SuppressSettingClear = true;
+			try
+			{
+				local setting = ::QoLCollection.Mod.ModSettings.getSetting("MinimalBattlefieldUI");
+				if (setting != null)
+					setting.set(next);
+			}
+			catch (err)
+			{
+			}
+			this.__SuppressSettingClear = false;
+		}
+
+		if (next)
+			this.hideAllWorldSprites();
+		if ("StatusOverlay" in ::QoLCollection)
+		{
+			::QoLCollection.StatusOverlay.clear();
+			::QoLCollection.StatusOverlay.markDirty(true);
+		}
+		this.markDirty(true);
+		this.syncHudLayout(true);
+		this.onFrame();
 	}
 
 	function setTurnOrderHoverPreview( _hovered )
 	{
+		if (this.__State == null)
+			this.reset();
 		local next = (_hovered == true);
-		if (this.__TurnOrderHovered == next)
+		if (this.__TurnOrderHovered == next && (!next || this.__State.HasEntries))
 			return;
 		this.__TurnOrderHovered = next;
 		this.markDirty(true);
@@ -233,18 +359,39 @@
 
 	function isTurnOrderPersistentOn()
 	{
+		local settingOn = ::QoLCollection.getSetting("ShowTurnOrderAboveMoraleBars") == true;
+		// When standalone mod_turn_order is installed alongside QoL, suppress persistent
+		// duplicate turn numbers by default unless the player explicitly toggled them via our HUD button.
+		if (this.hasStandaloneTurnOrderMod())
+		{
+			if (this.__TurnOrderForcedOn != null)
+				return this.__TurnOrderForcedOn;
+			if (settingOn && !this.__LoggedStandaloneTurnOrder)
+			{
+				this.__LoggedStandaloneTurnOrder = true;
+				::logInfo("QoLCollection: Standalone Turn Order Numbers mod detected; suppressing duplicate persistent turn numbers above bars (click or hover the HUD Initiative button to override).");
+			}
+			return false;
+		}
+		if (::QoLCollection.Mod != null && "ModSettings" in ::QoLCollection.Mod && ::QoLCollection.Mod.ModSettings != null)
+		{
+			return settingOn;
+		}
 		if (this.__TurnOrderForcedOn != null)
 			return this.__TurnOrderForcedOn;
-		return ::QoLCollection.getSetting("ShowTurnOrderAboveMoraleBars") == true;
+		return settingOn;
 	}
 
 	function toggleTurnOrderNumbers()
 	{
+		if (this.__State == null)
+			this.reset();
 		local next = !this.isTurnOrderPersistentOn();
 		this.__TurnOrderForcedOn = next;
 
 		if (::QoLCollection.Mod != null && "ModSettings" in ::QoLCollection.Mod && ::QoLCollection.Mod.ModSettings != null)
 		{
+			this.__SuppressSettingClear = true;
 			try
 			{
 				local setting = ::QoLCollection.Mod.ModSettings.getSetting("ShowTurnOrderAboveMoraleBars");
@@ -254,6 +401,7 @@
 			catch (err)
 			{
 			}
+			this.__SuppressSettingClear = false;
 		}
 
 		this.markDirty(true);
@@ -270,26 +418,20 @@
 			return;
 
 		local hideTurnBar = ::QoLCollection.getSetting("HideTurnOrderBar") == true;
+		local suppressReforgedHC = ::QoLCollection.getSetting("EnableBaseHitchanceOverlay") == true;
 		local turnToggleOn = this.isTurnOrderPersistentOn();
-		local activeInitiative = 0;
-		if (("TurnSequenceBar" in ::Tactical) && ::Tactical.TurnSequenceBar != null)
-		{
-			local activeEntity = ::Tactical.TurnSequenceBar.getActiveEntity();
-			if (activeEntity != null && activeEntity.isAlive() && !activeEntity.isDying() && ("getInitiative" in activeEntity))
-			{
-				activeInitiative = ::Math.round(activeEntity.getInitiative()).tointeger();
-			}
-		}
+		local minimalMode = this.isMinimalMode();
 
-		local key = format("%i|%i|%i", hideTurnBar ? 1 : 0, turnToggleOn ? 1 : 0, activeInitiative);
+		local key = format("%i|%i|%i|%i", hideTurnBar ? 1 : 0, suppressReforgedHC ? 1 : 0, turnToggleOn ? 1 : 0, minimalMode ? 1 : 0);
 		if (!_force && key == this.__LastHudLayoutKey)
 			return;
 		this.__LastHudLayoutKey = key;
 
 		this.callJS("QoL_setHudLayout", {
 			hideTurnBar = hideTurnBar,
+			suppressReforgedHC = suppressReforgedHC,
 			turnOrderToggled = turnToggleOn,
-			activeInitiative = activeInitiative
+			minimalMode = minimalMode
 		});
 	}
 
@@ -346,6 +488,13 @@
 		s.LastContentKey = null;
 		s.LastPositionKey = null;
 		s.LastTurnOrderSig = null;
+		s.LastMovePreviewKey = "";
+		s.LastHoveredAllyID = 0;
+		if (s.LastMoveSkillsSig != "")
+		{
+			s.LastMoveSkillsSig = "";
+			this.callJS("QoL_setMovePreviewSkills", { active = false, unaffordable = [] });
+		}
 		s.IsDirty = true;
 
 		if (s.HasEntries)
@@ -375,7 +524,7 @@
 
 	function canDisplay()
 	{
-		if (::QoLCollection.getSetting("EnableMoraleBarsOverlay") != true)
+		if (::QoLCollection.getSetting("EnableMoraleBarsOverlay") != true && !this.isMinimalMode())
 		{
 			if (this.__State != null && !this.__State.LoggedInit && ::Tactical.isActive())
 			{
@@ -410,6 +559,741 @@
 		if (val == null)
 			return 0.8;
 		return ::Math.maxf(0.4, ::Math.minf(1.8, val.tofloat()));
+	}
+
+	function getTurnOrderOffsetX()
+	{
+		local val = ::QoLCollection.getSetting("MoraleBarsTurnOrderOffsetX");
+		if (val == null)
+			return 0.0;
+		return ::Math.maxf(-60.0, ::Math.minf(60.0, val.tofloat()));
+	}
+
+	function getTurnOrderOffsetY()
+	{
+		local val = ::QoLCollection.getSetting("MoraleBarsTurnOrderOffsetY");
+		if (val == null)
+			return 0.0;
+		return ::Math.maxf(-60.0, ::Math.minf(60.0, val.tofloat()));
+	}
+
+	// Returns true when _tile exerts hostile Zone of Control on _actor (optionally under a
+	// read-only _moveSim = { actor, fromTile, toTile, exertsZoC } where _moveSim.actor moved).
+	function isTileInHostileZoC( _actor, _tile, _alliedFactions, _zocImmune, _moveSim = null )
+	{
+		if (_zocImmune || _tile == null)
+			return false;
+		if (_tile.Properties != null && _tile.Properties.Effect != null && _tile.Properties.Effect.Type == "smoke")
+			return false;
+
+		if (_moveSim == null)
+			return _tile.hasZoneOfControlOtherThan(_alliedFactions);
+
+		for (local d = 0; d < 6; ++d)
+		{
+			if (!_tile.hasNextTile(d))
+				continue;
+			local nb = _tile.getNextTile(d);
+			if (nb == null || ::Math.abs(nb.Level - _tile.Level) > 1)
+				continue;
+
+			if (nb.ID == _moveSim.toTile.ID)
+			{
+				if (_moveSim.exertsZoC && !_actor.isAlliedWith(_moveSim.actor))
+					return true;
+				continue;
+			}
+			if (nb.ID == _moveSim.fromTile.ID)
+				continue;
+
+			if (nb.IsOccupiedByActor)
+			{
+				local occ = nb.getEntity();
+				if (occ != null && occ.isAlive() && !occ.isAlliedWith(_actor) && occ.hasZoneOfControl())
+					return true;
+			}
+		}
+		return false;
+	}
+
+	// Dijkstra search of all tiles _actor can reach in one turn within _maxMoveAP without breaking Zone of Control.
+	// - If _actor starts in hostile ZoC (and is not ZoC-immune), it cannot move off its starting tile.
+	// - If _actor steps into a tile with hostile ZoC, that tile IS reachable (can stop and attack there),
+	//   but neighbors beyond it are NOT expanded (leaving it would break ZoC).
+	// - When _moveSim != null, treats _moveSim.fromTile as vacated and _moveSim.toTile as occupied.
+	// Returns { Tiles = [ { tile, apSpent, inZoC } ], MaxDist = int }.
+	function computeReachableTilesNoZoCBreak( _actor, _startTile, _maxMoveAP, _isRooted, _zocImmune, _moveSim = null )
+	{
+		local alliedFactions = _actor.getAlliedFactions();
+		local startInZoC = this.isTileInHostileZoC(_actor, _startTile, alliedFactions, _zocImmune, _moveSim);
+		local startEntry = { tile = _startTile, apSpent = 0, inZoC = startInZoC };
+		local resultTiles = [startEntry];
+
+		if (_isRooted || _maxMoveAP <= 0 || startInZoC)
+			return { Tiles = resultTiles, MaxDist = 0 };
+
+		local rawApCosts = _actor.getActionPointCostsRaw();
+		local apCosts = _actor.getActionPointCosts();
+		local levelApCost = ::Math.max(0, _actor.getLevelActionPointCost());
+		local maxLevels = _actor.getMaxTraversibleLevels();
+
+		local bestCost = {};
+		bestCost[_startTile.ID] <- 0;
+		local entryById = {};
+		entryById[_startTile.ID] <- startEntry;
+		local open = [startEntry];
+		local closed = {};
+		local maxDist = 0;
+
+		while (open.len() > 0)
+		{
+			// Pick unvisited node with minimum apSpent
+			local bestIdx = 0;
+			local bestVal = open[0].apSpent;
+			for (local i = 1; i < open.len(); ++i)
+			{
+				if (open[i].apSpent < bestVal)
+				{
+					bestVal = open[i].apSpent;
+					bestIdx = i;
+				}
+			}
+			local cur = open[bestIdx];
+			open.remove(bestIdx);
+
+			local curId = cur.tile.ID;
+			if (curId in closed)
+				continue;
+			closed[curId] <- true;
+
+			// Never expand out of a hostile ZoC tile (would break ZoC)
+			if (cur.inZoC)
+				continue;
+
+			for (local d = 0; d < 6; ++d)
+			{
+				if (!cur.tile.hasNextTile(d))
+					continue;
+				local nt = cur.tile.getNextTile(d);
+				if (nt == null)
+					continue;
+
+				local ntId = nt.ID;
+				if (_moveSim != null)
+				{
+					if (ntId == _moveSim.toTile.ID)
+						continue;
+					if (ntId != _moveSim.fromTile.ID && !nt.IsEmpty)
+						continue;
+				}
+				else if (!nt.IsEmpty)
+				{
+					continue;
+				}
+
+				if (ntId in closed)
+					continue;
+
+				local tType = nt.Type;
+				if (tType < 0 || tType >= rawApCosts.len() || rawApCosts[tType] <= 0)
+					continue;
+
+				local lvlDiff = ::Math.abs(nt.Level - cur.tile.Level);
+				if (lvlDiff > maxLevels)
+					continue;
+
+				local stepAP = ::Math.max(1, ::Math.round(apCosts[tType]).tointeger()) + (lvlDiff > 0 ? levelApCost * lvlDiff : 0);
+				local newAP = cur.apSpent + stepAP;
+				if (newAP > _maxMoveAP)
+					continue;
+
+				if (!(ntId in bestCost) || newAP < bestCost[ntId])
+				{
+					bestCost[ntId] <- newAP;
+					if (ntId in entryById)
+					{
+						entryById[ntId].apSpent = newAP;
+					}
+					else
+					{
+						local ntInZoC = this.isTileInHostileZoC(_actor, nt, alliedFactions, _zocImmune, _moveSim);
+						local ntEntry = { tile = nt, apSpent = newAP, inZoC = ntInZoC };
+						entryById[ntId] <- ntEntry;
+						resultTiles.push(ntEntry);
+						local distFromStart = _startTile.getDistanceTo(nt);
+						if (distFromStart > maxDist)
+							maxDist = distFromStart;
+					}
+					open.push(entryById[ntId]);
+				}
+			}
+		}
+
+		return { Tiles = resultTiles, MaxDist = maxDist };
+	}
+
+	// Evaluates a read-only callback with _actor.getTile() temporarily returning _originTile,
+	// restoring the actor's table bit-for-bit identically afterward.
+	function withActorAtTile( _actor, _originTile, _fn )
+	{
+		if (_originTile == null || _actor.getTile().ID == _originTile.ID)
+			return _fn();
+
+		local hadOwn = _actor.rawin("getTile");
+		local origGetTile = _actor.getTile;
+		if (hadOwn)
+			_actor.getTile = @() _originTile;
+		else
+			_actor.getTile <- @() _originTile;
+
+		local ret = null;
+		try
+		{
+			ret = _fn();
+		}
+		catch (err)
+		{
+			if (hadOwn)
+				_actor.getTile = origGetTile;
+			else if (_actor.rawin("getTile"))
+				delete _actor.getTile;
+			throw err;
+		}
+
+		if (hadOwn)
+			_actor.getTile = origGetTile;
+		else if (_actor.rawin("getTile"))
+			delete _actor.getTile;
+		return ret;
+	}
+
+	// Collects attack-capable hostile actors and their 1-turn ZoC-respecting reachable tiles
+	// (optionally simulated under _moveSim where an allied actor moved to a destination tile).
+	function collectEnemyThreatDescriptors( _allActors, _moveSim = null )
+	{
+		local enemies = [];
+
+		foreach (a in _allActors)
+		{
+			if (a == null || !a.isAlive() || !a.isPlacedOnMap() || a.isHiddenToPlayer())
+				continue;
+			if (a.isAlliedWithPlayer())
+				continue;
+
+			local t = a.getTile();
+			if (t == null)
+				continue;
+			if (a.getMoraleState() == ::Const.MoraleState.Fleeing)
+				continue;
+
+			local props = a.getCurrentProperties();
+			if (props != null && ("IsStunned" in props) && props.IsStunned)
+				continue;
+
+			local sc = a.getSkills();
+			if (sc == null || sc.hasSkill("effects.sleeping"))
+				continue;
+
+			local maxAP = a.getActionPointsMax();
+			if (maxAP <= 0)
+				maxAP = 9;
+
+			local atkSkills = [];
+			local minSkillAP = 999;
+
+			foreach (sk in sc.queryActives())
+			{
+				if (sk == null || sk.isGarbage() || sk.isHidden() || !sk.isAttack())
+					continue;
+
+				local apCost = sk.getActionPointCost();
+				local effApCost = apCost;
+				local skId = sk.getID();
+				local isRanged = sk.isRanged();
+
+				// Account for ammo and unloaded crossbows/handgonnes
+				if (isRanged)
+				{
+					local item = ("getItem" in sk) ? sk.getItem() : null;
+					local needsReload = (item != null && ("isLoaded" in item) && !item.isLoaded());
+					if (needsReload)
+					{
+						local reloadSk = sc.getSkillByID("actives.reload_bolt");
+						if (reloadSk == null)
+							reloadSk = sc.getSkillByID("actives.reload_handgonne");
+						local ammo = ("getAmmo" in sk) ? sk.getAmmo() : 1;
+						if (reloadSk == null || (ammo != null && ammo <= 0))
+							continue;
+						effApCost = apCost + reloadSk.getActionPointCost();
+					}
+					else if ("getAmmo" in sk)
+					{
+						local ammo = sk.getAmmo();
+						if (ammo != null && ammo <= 0)
+							continue;
+					}
+				}
+
+				if (effApCost > maxAP)
+					continue;
+				if (effApCost < minSkillAP)
+					minSkillAP = effApCost;
+
+				// Crossbows (shoot_bolt) can fire point-blank while engaged in melee; bows, throwing, slings, handgonne cannot.
+				local allowInZoC = !isRanged || (skId == "actives.shoot_bolt");
+				local maxLvlDiff = ("m" in sk && "MaxLevelDifference" in sk.m) ? sk.m.MaxLevelDifference : 1;
+
+				atkSkills.push({
+					skill = sk,
+					apCost = effApCost,
+					isRanged = isRanged,
+					allowInZoC = allowInZoC,
+					minRange = sk.getMinRange(),
+					maxRange = sk.getMaxRange(),
+					maxLvlDiff = maxLvlDiff,
+					needsVis = sk.isVisibleTileNeeded(),
+					usesHC = sk.isUsingHitchance()
+				});
+			}
+
+			if (atkSkills.len() == 0)
+				continue;
+
+			local isRooted = (props != null && ("IsRooted" in props) && props.IsRooted);
+			local zocImmune = (props != null && ("IsImmuneToZoneOfControl" in props) && props.IsImmuneToZoneOfControl);
+			local maxMoveAP = ::Math.max(0, maxAP - minSkillAP);
+			local reach = this.computeReachableTilesNoZoCBreak(a, t, maxMoveAP, isRooted, zocImmune, _moveSim);
+			local vision = (props != null && ("getVision" in props)) ? props.getVision() : 7;
+
+			enemies.push({
+				actor = a,
+				tile = t,
+				skills = atkSkills,
+				maxAP = maxAP,
+				vision = vision,
+				reachable = reach.Tiles,
+				maxReachDist = reach.MaxDist
+			});
+		}
+
+		return enemies;
+	}
+
+	// Evaluates threat level for _ally standing at _allyTile against precomputed _enemies:
+	// Returns { level = 0|1|2, sources = [enemyID, ...] } where:
+	//   2 = Red '!'   : can be one-shot by an enemy that can reach & attack in one turn without breaking ZoC
+	//   1 = Yellow '!' : can be two-shot by reachable enemy hit(s) in one turn without breaking ZoC
+	//   0 = None      : safe from 1-shot and 2-shot lethal threats
+	// Includes ranged attacks, excluding any ranged attack with < 10% chance to hit from all reachable tiles.
+	function evaluateAllyThreatAtTile( _ally, _allyTile, _enemies, _isMovePreview = false )
+	{
+		if (_ally == null || _allyTile == null || _enemies.len() == 0)
+			return { level = 0, sources = [] };
+
+		local allyHp = _ally.getHitpoints().tofloat();
+		if (allyHp <= 0.0)
+			return { level = 0, sources = [] };
+
+		local nl = _ally.getSkills() != null ? _ally.getSkills().getSkillByID("perk.nine_lives") : null;
+		local hasNineLives = (nl != null && !nl.isSpent());
+
+		local oneShotSources = [];
+		local twoShotSoloSources = [];
+		local top1Dmg = 0.0;
+		local top1Id = 0;
+		local top2Dmg = 0.0;
+		local top2Id = 0;
+
+		local self = this;
+		local runEval = function()
+		{
+			foreach (en in _enemies)
+			{
+				local baseDist = en.tile.getDistanceTo(_allyTile);
+				local bestHit1 = 0.0;
+				local enOneShot = false;
+				local enTwoShot = false;
+				local enId = en.actor.getID();
+
+				foreach (skInfo in en.skills)
+				{
+					local sk = skInfo.skill;
+					local maxMoveForSkill = en.maxAP - skInfo.apCost;
+					// Fast upper-bound distance prune (accounts for up to +4 downhill ranged elevation bonus)
+					local boundRange = skInfo.maxRange + (skInfo.isRanged ? 4 : 0) + en.maxReachDist;
+					if (baseDist > boundRange)
+						continue;
+
+					// Find the best reachable tile from which this enemy can execute this attack in one turn
+					// without breaking ZoC (and with >= 10% hit chance for ranged attacks).
+					local bestOrigin = null;
+					local bestOriginScore = -999999;
+
+					foreach (origin in en.reachable)
+					{
+						if (origin.apSpent > maxMoveForSkill)
+							continue;
+						if (origin.inZoC && !skInfo.allowInZoC)
+							continue;
+
+						local oTile = origin.tile;
+						local d = oTile.getDistanceTo(_allyTile);
+						local maxR = skInfo.maxRange + (skInfo.isRanged ? ::Math.max(0, oTile.Level - _allyTile.Level) : 0);
+						if (d < skInfo.minRange || d > maxR)
+							continue;
+						if (::Math.abs(oTile.Level - _allyTile.Level) > skInfo.maxLvlDiff)
+							continue;
+						if (skInfo.needsVis && !oTile.hasLineOfSightTo(_allyTile, en.vision))
+							continue;
+
+						// During move preview, _allyTile is still empty in the real map, so onVerifyTarget
+						// (which checks IsOccupiedByActor on the target tile) must be bypassed on empty tiles.
+						if (!_isMovePreview && !sk.onVerifyTarget(oTile, _allyTile))
+							continue;
+
+						if (skInfo.isRanged && skInfo.usesHC)
+						{
+							local hc = 0;
+							try
+							{
+								hc = self.withActorAtTile(en.actor, oTile, @() sk.getHitchance(_ally));
+							}
+							catch (err)
+							{
+								hc = 0;
+							}
+							if (hc < 10)
+								continue;
+
+							// Prefer closer distance (higher throwing damage / accuracy) and higher elevation
+							local score = (oTile.Level - _allyTile.Level) * 20 - d * 10 + hc;
+							if (score > bestOriginScore)
+							{
+								bestOriginScore = score;
+								bestOrigin = oTile;
+							}
+						}
+						else
+						{
+							// Melee or non-hitchance attack: prefer highest elevation, then fewest AP spent
+							local score = (oTile.Level - _allyTile.Level) * 100 - origin.apSpent;
+							if (score > bestOriginScore)
+							{
+								bestOriginScore = score;
+								bestOrigin = oTile;
+							}
+						}
+					}
+
+					if (bestOrigin == null)
+						continue;
+
+					local info = null;
+					try
+					{
+						info = self.withActorAtTile(en.actor, bestOrigin, @() ::QoLCollection.KillChance.calculate(en.actor, sk, _ally, true));
+					}
+					catch (err)
+					{
+						info = null;
+					}
+					if (info == null)
+						continue;
+
+					local hit1Max = (info.HeadChance > 0)
+						? ::Math.max(info.BodyMaxHpDmg, info.HeadMaxHpDmg).tofloat()
+						: info.BodyMaxHpDmg.tofloat();
+					local twoHitMax = (info.HeadChance > 0)
+						? ::Math.max(info.BodyTwoHitMaxHpDmg, info.HeadTwoHitMaxHpDmg).tofloat()
+						: info.BodyTwoHitMaxHpDmg.tofloat();
+
+					if (hit1Max > bestHit1)
+						bestHit1 = hit1Max;
+
+					if (!hasNineLives && (info.Total > 0 || hit1Max >= allyHp))
+					{
+						enOneShot = true;
+						break;
+					}
+
+					if (hasNineLives && hit1Max >= allyHp)
+					{
+						// Hit 1 triggers Nine Lives; a 2nd hit kills
+						enTwoShot = true;
+					}
+					else if (!hasNineLives && twoHitMax >= allyHp)
+					{
+						enTwoShot = true;
+					}
+				}
+
+				if (enOneShot)
+					oneShotSources.push(enId);
+				else if (enTwoShot)
+					twoShotSoloSources.push(enId);
+
+				if (bestHit1 > top1Dmg)
+				{
+					top2Dmg = top1Dmg;
+					top2Id = top1Id;
+					top1Dmg = bestHit1;
+					top1Id = enId;
+				}
+				else if (bestHit1 > top2Dmg)
+				{
+					top2Dmg = bestHit1;
+					top2Id = enId;
+				}
+			}
+		};
+
+		if (_isMovePreview)
+			this.withActorAtTile(_ally, _allyTile, runEval);
+		else
+			runEval();
+
+		if (oneShotSources.len() > 0)
+			return { level = 2, sources = oneShotSources };
+
+		local comboTwoShot = false;
+		if (top2Dmg > 0.0)
+		{
+			if (hasNineLives && top1Dmg >= allyHp)
+				comboTwoShot = true;
+			else if (!hasNineLives && (top1Dmg + top2Dmg) >= allyHp)
+				comboTwoShot = true;
+		}
+
+		if (twoShotSoloSources.len() > 0 || comboTwoShot)
+		{
+			local seen = {};
+			local srcs = [];
+			foreach (sid in twoShotSoloSources)
+			{
+				if (!(sid in seen))
+				{
+					seen[sid] <- true;
+					srcs.push(sid);
+				}
+			}
+			if (comboTwoShot)
+			{
+				if (top1Id != 0 && !(top1Id in seen))
+				{
+					seen[top1Id] <- true;
+					srcs.push(top1Id);
+				}
+				if (top2Id != 0 && !(top2Id in seen))
+				{
+					seen[top2Id] <- true;
+					srcs.push(top2Id);
+				}
+			}
+			return { level = 1, sources = srcs };
+		}
+
+		return { level = 0, sources = [] };
+	}
+
+	// Minimal-mode & baseline threat evaluation: returns map actorId -> { level, sources }.
+	function computeMinimalThreats( _allActors )
+	{
+		local threats = {};
+		local enemies = this.collectEnemyThreatDescriptors(_allActors, null);
+		if (enemies.len() == 0)
+			return threats;
+
+		foreach (a in _allActors)
+		{
+			if (a == null || !a.isAlive() || !a.isPlacedOnMap() || a.isHiddenToPlayer() || !a.isAlliedWithPlayer())
+				continue;
+			local t = a.getTile();
+			if (t == null)
+				continue;
+			local res = this.evaluateAllyThreatAtTile(a, t, enemies, false);
+			if (res.level > 0)
+				threats[a.getID()] <- res;
+		}
+
+		return threats;
+	}
+
+	// Returns { actor, tile, key } when the player is previewing a move in ComputePath state, else null.
+	function getMovePreviewTarget()
+	{
+		if (!::Tactical.isActive() || !("State" in ::Tactical) || ::Tactical.State == null)
+			return null;
+
+		local state = ::Tactical.State;
+		if (state.getCurrentActionState() != ::Const.Tactical.ActionState.ComputePath)
+			return null;
+
+		local nav = ::Tactical.getNavigator();
+		if (nav == null || !nav.HasValidPath)
+			return null;
+
+		local active = ::Tactical.TurnSequenceBar.getActiveEntity();
+		if (active == null || !active.isAlive() || !active.isPlacedOnMap() || !active.isPlayerControlled())
+			return null;
+		if (nav.isTravelling(active))
+			return null;
+
+		local destTile = state.m.LastTileSelected;
+		if (destTile == null || !destTile.IsEmpty || destTile.ID == active.getTile().ID)
+			return null;
+
+		return {
+			actor = active,
+			tile = destTile,
+			key = active.getID() + ":" + destTile.ID
+		};
+	}
+
+	// Evaluates move-preview threat for _actor on _destTile AND optional collateral ZoC-release warnings
+	// for any other allied bro whose threat level worsens if _actor vacates their current tile.
+	function computeMovePreviewThreatPackage( _actor, _destTile, _allActors, _baseThreatMap, _checkCollateral )
+	{
+		local empty = { destThreat = { level = 0, sources = [] }, collateralMap = {} };
+		if (_actor == null || _destTile == null)
+			return empty;
+
+		local fromTile = _actor.getTile();
+		if (fromTile == null)
+			return empty;
+
+		local moveSim = {
+			actor = _actor,
+			fromTile = fromTile,
+			toTile = _destTile,
+			exertsZoC = _actor.hasZoneOfControl()
+		};
+		local simEnemies = this.collectEnemyThreatDescriptors(_allActors, moveSim);
+		if (simEnemies.len() == 0)
+			return empty;
+
+		local destThreat = (::QoLCollection.getSetting("ShowMovePreviewThreat") == true)
+			? this.evaluateAllyThreatAtTile(_actor, _destTile, simEnemies, true)
+			: { level = 0, sources = [] };
+
+		local collateralMap = {};
+		if (_checkCollateral)
+		{
+			local movingId = _actor.getID();
+			foreach (other in _allActors)
+			{
+				if (other == null || !other.isAlive() || !other.isPlacedOnMap() || other.isHiddenToPlayer() || !other.isAlliedWithPlayer())
+					continue;
+				local oid = other.getID();
+				if (oid == movingId)
+					continue;
+				local ot = other.getTile();
+				if (ot == null)
+					continue;
+
+				local simRes = this.evaluateAllyThreatAtTile(other, ot, simEnemies, false);
+				local baseLvl = (oid in _baseThreatMap) ? _baseThreatMap[oid].level : 0;
+				if (simRes.level > baseLvl)
+				{
+					collateralMap[oid] <- simRes;
+				}
+			}
+		}
+
+		return {
+			destThreat = destThreat,
+			collateralMap = collateralMap
+		};
+	}
+
+	// Computes skills on _movePreview.actor that will be unaffordable (AP, Fatigue, or ranged ZoC)
+	// after walking along the currently previewed path, and notifies JS to dim them in the skill bar.
+	function syncMovePreviewSkillDimming( _movePreview )
+	{
+		if (this.__State == null)
+			return;
+
+		if (_movePreview == null || ::QoLCollection.getSetting("DimUnaffordableSkillsOnMove") != true)
+		{
+			if (this.__State.LastMoveSkillsSig != "")
+			{
+				this.__State.LastMoveSkillsSig = "";
+				this.callJS("QoL_setMovePreviewSkills", { active = false, unaffordable = [] });
+			}
+			return;
+		}
+
+		local actor = _movePreview.actor;
+		local destTile = _movePreview.tile;
+		local nav = ::Tactical.getNavigator();
+		if (nav == null || !nav.HasValidPath)
+			return;
+
+		local curAP = actor.getActionPoints();
+		local curFatFree = ::Math.max(0, actor.getFatigueMax() - actor.getFatigue());
+		local remAP = curAP;
+		local remFatFree = curFatFree;
+
+		try
+		{
+			local settings = nav.getLastSettings();
+			if (settings != null)
+			{
+				local origZocCost = settings.ZoneOfControlCost;
+				settings.ZoneOfControlCost = 0;
+				local mc = nav.getCostForPath(actor, settings, curAP, curFatFree);
+				settings.ZoneOfControlCost = origZocCost;
+				if (mc != null)
+				{
+					if (mc.IsMissingActionPoints || mc.Tiles == 0)
+						remAP = 0;
+					else
+						remAP = ::Math.max(0, curAP - mc.ActionPoints);
+
+					if (mc.IsMissingFatigue || mc.Tiles == 0)
+						remFatFree = 0;
+					else
+						remFatFree = ::Math.max(0, curFatFree - mc.Fatigue);
+				}
+			}
+		}
+		catch (err)
+		{
+		}
+
+		local props = actor.getCurrentProperties();
+		local zocImmune = (props != null && ("IsImmuneToZoneOfControl" in props) && props.IsImmuneToZoneOfControl);
+		local destInZoC = this.isTileInHostileZoC(actor, destTile, actor.getAlliedFactions(), zocImmune, null);
+
+		local unaffordable = [];
+		local sc = actor.getSkills();
+		if (sc != null)
+		{
+			foreach (sk in sc.queryActives())
+			{
+				if (sk == null || sk.isGarbage() || sk.isHidden())
+					continue;
+				local apNeed = sk.getActionPointCost();
+				local fatNeed = sk.getFatigueCost();
+				local rangedBlocked = sk.isRanged() && sk.getID() != "actives.shoot_bolt" && destInZoC;
+				if (apNeed > remAP || fatNeed > remFatFree || rangedBlocked)
+				{
+					unaffordable.push(sk.getID());
+				}
+			}
+		}
+
+		local sig = _movePreview.key + "|" + remAP + "|" + remFatFree + "|" + (destInZoC ? "Z" : "") + "|" + unaffordable.len();
+		foreach (sid in unaffordable)
+			sig += "," + sid;
+
+		if (sig != this.__State.LastMoveSkillsSig)
+		{
+			this.__State.LastMoveSkillsSig = sig;
+			this.callJS("QoL_setMovePreviewSkills", {
+				active = true,
+				unaffordable = unaffordable
+			});
+		}
 	}
 
 	function getArcCapacity()
@@ -477,6 +1361,73 @@
 		return icon;
 	}
 
+	function getMoraleFlagInfo( _actor )
+	{
+		local res = {
+			brush = "",
+			offX = 0.0,
+			offY = 0.0,
+			scale = 1.0
+		};
+		if (_actor == null || !_actor.hasSprite("morale"))
+			return res;
+
+		local sp = _actor.getSprite("morale");
+		if (sp == null || !sp.Visible)
+			return res;
+
+		local brushName = "";
+		if (sp.HasBrush)
+		{
+			try
+			{
+				local br = sp.getBrush();
+				if (br != null && "Name" in br)
+					brushName = br.Name;
+			}
+			catch (err)
+			{
+			}
+		}
+
+		if (brushName == "")
+		{
+			local mState = _actor.getMoraleState();
+			if (mState == ::Const.MoraleState.Confident && ("ConfidentMoraleBrush" in _actor.m))
+				brushName = _actor.m.ConfidentMoraleBrush;
+			else if (mState >= 0 && mState < ::Const.MoraleStateBrush.len())
+				brushName = ::Const.MoraleStateBrush[mState];
+		}
+
+		if (brushName == null || brushName == "")
+			return res;
+
+		res.brush = brushName;
+		try
+		{
+			local off = _actor.getSpriteOffset("morale");
+			if (off != null)
+			{
+				res.offX = off.X.tofloat();
+				res.offY = off.Y.tofloat();
+			}
+		}
+		catch (err)
+		{
+		}
+
+		try
+		{
+			if (sp.Scale > 0.0)
+				res.scale = sp.Scale.tofloat();
+		}
+		catch (err)
+		{
+		}
+
+		return res;
+	}
+
 	function getTurnOrderSignature()
 	{
 		if (!("TurnSequenceBar" in ::Tactical) || ::Tactical.TurnSequenceBar == null)
@@ -489,13 +1440,16 @@
 		{
 			local e = entities[i];
 			if (e != null && e.isAlive())
-				sig += e.getID() + (e.isWaitActionSpent() ? "W," : ",");
+			{
+				local w = e.isWaitActionSpent() || (e.getSkills() != null && e.getSkills().hasSkill("effects.hd_wait"));
+				sig += e.getID() + (w ? "W," : ",");
+			}
 		}
 		return sig;
 	}
 
 	// Returns:
-	//   numMap:   entityID -> 1-based upcoming turn index (omits active unit at slot 0, matching Turn Order Numbers mod)
+	//   numMap:   entityID -> 1-based upcoming turn index (omits active unit at living slot 0, matching Turn Order Numbers mod)
 	//   orderMap: entityID -> 0-based live position among ALL living entities remaining in CurrentEntities (includes active & waited units)
 	//   total:    count of living entities remaining in CurrentEntities
 	function buildTurnOrderInfo()
@@ -517,15 +1471,124 @@
 			{
 				local eid = e.getID();
 				orderMap[eid] <- total;
-				if (i >= 1)
+				if (total >= 1)
 				{
-					local idx = i > 99 ? 99 : i;
+					local idx = total > 99 ? 99 : total;
 					numMap[eid] <- idx;
 				}
 				++total;
 			}
 		}
 		return { numMap = numMap, orderMap = orderMap, total = total };
+	}
+
+	// Effects that already have a clear native on-model visual (sprite, weapon/shield stance,
+	// empty offhand, map lighting, etc.) and should not duplicate into the outer effects column.
+	__NativeVisualEffectIDs = {
+		["effects.shieldwall"] = true,
+		["effects.spearwall"] = true,
+		["special.double_grip"] = true,
+		["special.rf_naked"] = true,
+		["special.night"] = true,
+		["effects.stunned"] = true,
+		["effects.dazed"] = true,
+		["effects.disarmed"] = true,
+		["effects.distracted"] = true,
+		["effects.charmed"] = true,
+		["effects.fake_charmed"] = true,
+		["effects.chilled"] = true,
+		["effects.horrified"] = true,
+		["effects.sleeping"] = true,
+		["effects.nightmare"] = true,
+		["effects.net"] = true,
+		["effects.web"] = true,
+		["effects.rooted"] = true,
+		["effects.kraken_ensnare"] = true,
+		["effects.serpent_ensnare"] = true,
+		["effects.hex_master"] = true,
+		["effects.hex_slave"] = true,
+		["effects.insect_swarm"] = true,
+		["effects.possessed_undead"] = true,
+		["effects.possessing_undead"] = true,
+		["effects.reforming"] = true,
+		["effects.whipped"] = true,
+		["effects.withered"] = true,
+		["effects.smoke"] = true,
+		["effects.stealth"] = true,
+		["effects.berserker_rage"] = true,
+		["effects.swallowed_whole"] = true,
+		["effects.rf_beckoned"] = true,
+		["effects.rf_whimpering_veil"] = true,
+		["effects.hd_burning_roots"] = true,
+		["effects.hd_feral_rage"] = true,
+		["effects.hd_wait"] = true,
+		["effects.wait"] = true,
+		["effects.rf_wait"] = true
+	},
+
+	// Maps effects visualized by our StatusVisuals overlay to their corresponding MSU setting toggle.
+	// When that visual indicator is active, omit its redundant icon from the outer effects column.
+	__QoLStatusVisualSettingByID = {
+		["effects.staggered"] = "StatusVis_Staggered",
+		["effects.overwhelmed"] = "StatusVis_Overwhelmed",
+		["effects.goblin_poison"] = "StatusVis_Poison",
+		["effects.spider_poison"] = "StatusVis_Poison",
+		["effects.shellshocked"] = "StatusVis_Shellshocked",
+		["effects.debilitated"] = "StatusVis_Debilitated",
+		["effects.taunted"] = "StatusVis_Taunt",
+		["effects.taunt"] = "StatusVis_Taunt",
+		["effects.riposte"] = "StatusVis_Riposte",
+		["effects.return_favor"] = "StatusVis_Riposte",
+		["effects.hd_rebuke"] = "StatusVis_Riposte",
+		["effects.indomitable"] = "StatusVis_Indomitable",
+		["effects.adrenaline"] = "StatusVis_Adrenaline",
+		["effects.killing_frenzy"] = "StatusVis_KillingFrenzy",
+		["effects.dodge"] = "StatusVis_Dodge",
+		["effects.rf_hooked_shield"] = "StatusVis_HookedShield",
+		["effects.rf_dismantled"] = "StatusVis_ArmorDamage",
+		["effects.rf_dented_armor"] = "StatusVis_ArmorDamage",
+		["effects.rf_frostbound"] = "StatusVis_Cold",
+		["effects.rf_grave_chill"] = "StatusVis_Cold",
+		["effects.hd_grave_chill"] = "StatusVis_Cold",
+		["effects.rf_rattled"] = "StatusVis_FatigueDebuffs",
+		["effects.rf_worn_down"] = "StatusVis_FatigueDebuffs",
+		["effects.rf_deep_impact"] = "StatusVis_FatigueDebuffs",
+		["effects.rf_bone_platings"] = "StatusVis_BonePlating",
+		["effects.rf_take_aim"] = "StatusVis_TakingAim",
+		["effects.hd_disrupted_flow"] = "StatusVis_DisruptedFlow",
+		["effects.hd_warded"] = "StatusVis_WardCurse",
+		["effects.hd_cursed"] = "StatusVis_WardCurse"
+	},
+
+	function shouldOmitEffectIcon( _sid, _sidLow, _eff, _actor, _statusVisOn )
+	{
+		if (_sid in this.__NativeVisualEffectIDs || _sidLow in this.__NativeVisualEffectIDs)
+			return true;
+
+		// Exclude any waiting status effect (represented by double yellow turn-order dots instead)
+		if (_sidLow == "effects.waiting" || _sidLow.find("wait_effect") != null)
+			return true;
+
+		// Exclude effects that currently have an active QoL on-character visual indicator
+		if (_statusVisOn && (_sidLow in this.__QoLStatusVisualSettingByID))
+		{
+			local settingKey = this.__QoLStatusVisualSettingByID[_sidLow];
+			if (::QoLCollection.getSetting(settingKey) != false)
+			{
+				// Dodge visual is only rendered while Dodge is actively granting defense (Init > 0)
+				if (_sidLow == "effects.dodge")
+				{
+					if ((! ("IsHidingIconMini" in _eff.m) || !_eff.m.IsHidingIconMini) && _actor.getInitiative() > 0)
+						return true;
+				}
+				else
+				{
+					return true;
+				}
+			}
+		}
+
+		return false;
 	}
 
 	// Collects injuries + bleeding (inner column) and active combat status effects (outer column) separately.
@@ -581,7 +1644,9 @@
 			}
 		}
 
-		// 2. Active status effects (excluding injuries, bleeding, backgrounds, traits, perks, and Nine Lives if shown on bar)
+		// 2. Active status effects (excluding injuries, bleeding, backgrounds, traits, perks,
+		//    Nine Lives if shown on bar, morale state, waiting, and effects that already have on-model visuals)
+		local statusVisOn = (::QoLCollection.getSetting("EnableStatusVisuals") != false);
 		local statusList = skills.query(::Const.SkillType.StatusEffect, false, true);
 		foreach (eff in statusList)
 		{
@@ -618,6 +1683,9 @@
 					continue;
 				// Never show morale state (Confident / Wavering / Breaking / Fleeing) in the status effects column
 				if (sid == "special.morale.check" || sidLow == "special.hd_dummy_morale" || sidLow.find("morale_check") != null || sidLow.find("morale_state") != null)
+					continue;
+				// Skip effects that already have a visual indicator on the model (or Waiting -> double yellow dot)
+				if (this.shouldOmitEffectIcon(sid, sidLow, eff, _actor, statusVisOn))
 					continue;
 			}
 
@@ -912,6 +1980,8 @@
 	function renderActorWorldBars( _actor, _actorRef, _params, _blinkOut )
 	{
 		if (!_actor.hasSprite("qb0"))
+			this.initActorWorldSprites(_actor);
+		if (!_actor.hasSprite("qb0"))
 			return false;
 
 		local isLeft = _params.facingRight;
@@ -1148,6 +2218,7 @@
 				return;
 			}
 
+			local minimalMode = this.isMinimalMode();
 			local iconsOpacity = this.getIconsOpacity();
 			local arcCapacity = this.getArcCapacity();
 			local barLength = this.getBarLength();
@@ -1155,14 +2226,16 @@
 			local offsetY = this.getOffsetY();
 			local curvature = this.getCurvature();
 			local chunked = ::QoLCollection.getSetting("MoraleBarsChunked") != false;
-			local occludeTerrain = ::QoLCollection.getSetting("MoraleBarsOccludeByTerrain") == true;
-			local occludeFoliage = ::QoLCollection.getSetting("MoraleBarsOccludeByFoliage") == true;
-			local drawInWorld = ::QoLCollection.getSetting("MoraleBarsDrawBehindSprites") == true;
-			local showInjuries = ::QoLCollection.getSetting("MoraleBarsShowInjuriesColumn") != false;
-			local showEffects = ::QoLCollection.getSetting("MoraleBarsShowEffectsColumn") != false;
+			local occludeTerrain = !minimalMode && ::QoLCollection.getSetting("MoraleBarsOccludeByTerrain") == true;
+			local occludeFoliage = !minimalMode && ::QoLCollection.getSetting("MoraleBarsOccludeByFoliage") == true;
+			local drawInWorld = !minimalMode && ::QoLCollection.getSetting("MoraleBarsDrawBehindSprites") == true;
+			local showInjuries = !minimalMode && ::QoLCollection.getSetting("MoraleBarsShowInjuriesColumn") != false;
+			local showEffects = !minimalMode && ::QoLCollection.getSetting("MoraleBarsShowEffectsColumn") != false;
 			local showTurnOrder = this.isTurnOrderPersistentOn() || this.__TurnOrderHovered;
-			local showBarNotch = ::QoLCollection.getSetting("TurnOrderShowBarDot") != false;
+			local showBarNotch = !minimalMode && ::QoLCollection.getSetting("TurnOrderShowBarDot") != false;
 			local turnFontScale = this.getTurnOrderScale();
+			local turnOffX = this.getTurnOrderOffsetX();
+			local turnOffY = this.getTurnOrderOffsetY();
 			local hideTrees = ::Settings.getTempGameplaySettings().HideTrees == true;
 
 			if ((occludeTerrain && camera.Level != s.LastCamLevel) || (occludeFoliage && hideTrees != s.LastHideTrees))
@@ -1190,11 +2263,87 @@
 				}
 			}
 
+			// Detect live changes to movement destination preview (ComputePath state)
+			local movePreview = this.getMovePreviewTarget();
+			local movePreviewKey = movePreview != null ? movePreview.key : "";
+			if (movePreviewKey != s.LastMovePreviewKey)
+			{
+				s.LastMovePreviewKey = movePreviewKey;
+				s.IsDirty = true;
+				s.LastComputeTime = -1.0;
+			}
+
+			// Dim unaffordable skills in the skill bar during move preview
+			this.syncMovePreviewSkillDimming(movePreview);
+
+			// Detect hovered allied bro (used to highlight the specific enemies threatening them)
+			local highlightThreats = ::QoLCollection.getSetting("HighlightThreateningEnemies") == true;
+			local hoveredAlly = null;
+			local hoveredAllyId = 0;
+			if (highlightThreats && movePreview == null && ("TurnSequenceBar" in ::Tactical) && ::Tactical.TurnSequenceBar != null)
+			{
+				local hov = ::Tactical.TurnSequenceBar.m.ActiveEntityMouseHover;
+				if (hov != null && hov.isAlive() && hov.isPlacedOnMap() && hov.isAlliedWithPlayer())
+				{
+					hoveredAlly = hov;
+					hoveredAllyId = hov.getID();
+				}
+			}
+			if (hoveredAllyId != s.LastHoveredAllyID)
+			{
+				s.LastHoveredAllyID = hoveredAllyId;
+				s.IsDirty = true;
+				s.LastComputeTime = -1.0;
+			}
+
 			if (s.IsDirty && (now - s.LastComputeTime >= this.__RecomputeInterval || s.LastContentKey == null))
 			{
 				s.IsDirty = false;
 				s.LastComputeTime = now;
 
+				local allInstances = ::Tactical.Entities.getAllInstancesAsArray();
+				local checkCollateral = (movePreview != null && ::QoLCollection.getSetting("ShowCollateralMoveThreat") == true);
+				local needBaseThreats = minimalMode || checkCollateral || (highlightThreats && hoveredAlly != null);
+				local threatMap = needBaseThreats ? this.computeMinimalThreats(allInstances) : {};
+
+				local movePkg = (movePreview != null && (::QoLCollection.getSetting("ShowMovePreviewThreat") == true || checkCollateral))
+					? this.computeMovePreviewThreatPackage(movePreview.actor, movePreview.tile, allInstances, threatMap, checkCollateral)
+					: { destThreat = { level = 0, sources = [] }, collateralMap = {} };
+				local collateralMap = movePkg.collateralMap;
+
+				// Map enemyId -> highlight level (2 = crimson 1-shot source, 1 = amber 2-shot source)
+				local enemyHighlightMap = {};
+				if (highlightThreats)
+				{
+					if (movePreview != null)
+					{
+						if (movePkg.destThreat.level > 0)
+						{
+							foreach (eid in movePkg.destThreat.sources)
+							{
+								if (!(eid in enemyHighlightMap) || movePkg.destThreat.level > enemyHighlightMap[eid])
+									enemyHighlightMap[eid] <- movePkg.destThreat.level;
+							}
+						}
+						foreach (oid, cRes in collateralMap)
+						{
+							foreach (eid in cRes.sources)
+							{
+								if (!(eid in enemyHighlightMap) || cRes.level > enemyHighlightMap[eid])
+									enemyHighlightMap[eid] <- cRes.level;
+							}
+						}
+					}
+					else if (hoveredAllyId != 0 && (hoveredAllyId in threatMap))
+					{
+						local hRes = threatMap[hoveredAllyId];
+						foreach (eid in hRes.sources)
+						{
+							if (!(eid in enemyHighlightMap) || hRes.level > enemyHighlightMap[eid])
+								enemyHighlightMap[eid] <- hRes.level;
+						}
+					}
+				}
 				local turnInfo = (showTurnOrder || showBarNotch) ? this.buildTurnOrderInfo() : { numMap = {}, orderMap = {}, total = 0 };
 				local turnMap = turnInfo.numMap;
 				local orderMap = turnInfo.orderMap;
@@ -1205,16 +2354,16 @@
 				local nextWorldActors = {};
 				local nextBlinkSprites = [];
 				local contentKey = format(
-					"%.2f|%.2f|%i|%.1f|%.1f|%.1f|%.2f|%i|%i|%i|%i|%i|%i|%i|%i|%.2f|%i|%i",
-					opacity, iconsOpacity, arcCapacity, barLength, offsetX, offsetY, curvature,
+					"%i|%.2f|%.2f|%i|%.1f|%.1f|%.1f|%.2f|%i|%i|%i|%i|%i|%i|%i|%i|%.2f|%.1f|%.1f|%i|%i",
+					minimalMode ? 1 : 0, opacity, iconsOpacity, arcCapacity, barLength, offsetX, offsetY, curvature,
 					chunked ? 1 : 0, occludeTerrain ? 1 : 0, occludeFoliage ? 1 : 0,
 					drawInWorld ? 1 : 0, showInjuries ? 1 : 0, showEffects ? 1 : 0,
-					showTurnOrder ? 1 : 0, showBarNotch ? 1 : 0, turnFontScale,
+					showTurnOrder ? 1 : 0, showBarNotch ? 1 : 0, turnFontScale, turnOffX, turnOffY,
 					camera.Level, hideTrees ? 1 : 0
 				);
 				local posKey = format("%f,%f,%f,%i,%f,%.2f,%.1f", camPos.X, camPos.Y, camera.Zoom, camera.Level, uiScale, turnFontScale, offsetY);
 
-				foreach (actor in ::Tactical.Entities.getAllInstancesAsArray())
+				foreach (actor in allInstances)
 				{
 					if (actor == null || !actor.isAlive() || !actor.isPlacedOnMap() || actor.isHiddenToPlayer())
 						continue;
@@ -1240,12 +2389,21 @@
 					local hadHeadArmor = (id in s.HadHeadArmor);
 					local hadBodyArmor = (id in s.HadBodyArmor);
 
-					local nineLivesIcon = this.getNineLivesIcon(actor);
-					local cols = this.collectActorColumns(actor, showInjuries, showEffects, nineLivesIcon);
+					local nineLivesIcon = minimalMode ? "" : this.getNineLivesIcon(actor);
+					local moraleFlag = minimalMode ? { brush = "", offX = 0.0, offY = 0.0, scale = 1.0 } : this.getMoraleFlagInfo(actor);
+					local cols = minimalMode ? { injuries = [], effects = [] } : this.collectActorColumns(actor, showInjuries, showEffects, nineLivesIcon);
+					local threatLevel = (minimalMode && (id in threatMap)) ? threatMap[id].level : 0;
+					local collateralThreat = (id in collateralMap) ? collateralMap[id].level : 0;
+					local threatHighlight = (id in enemyHighlightMap) ? enemyHighlightMap[id] : 0;
 
 					local rawTurnIdx = (id in turnMap) ? turnMap[id] : 0;
 					local turnOrder = showTurnOrder ? rawTurnIdx : 0;
-					local waited = showTurnOrder && turnOrder > 0 && actor.isWaitActionSpent() && !actor.isTurnDone();
+					if (minimalMode && threatLevel == 0 && collateralThreat == 0 && threatHighlight == 0 && turnOrder <= 0)
+					{
+						this.hideActorWorldSprites(actor);
+						continue;
+					}
+					local isWaited = !actor.isTurnDone() && (actor.isWaitActionSpent() || (actor.getSkills() != null && actor.getSkills().hasSkill("effects.hd_wait")));
 					local turnNotchFrac = -1.0;
 					if (showBarNotch && (id in orderMap))
 					{
@@ -1318,6 +2476,7 @@
 					local hDmgInt = ::Math.round(headDmgAbs * 10.0);
 					local bDmgInt = ::Math.round(bodyDmgAbs * 10.0);
 					local hpDmgInt = ::Math.round(hpDmgAbs * 10.0);
+					local zIndex = this.computeTileZIndex(tile);
 
 					actors.push({
 						actor = actorRef,
@@ -1327,7 +2486,8 @@
 						lastFacing = facingRight,
 						lastWx = worldPos.X,
 						lastWy = worldPos.Y,
-						lastLevel = tile.Level
+						lastLevel = tile.Level,
+						lastZIndex = zIndex
 					});
 
 					entries.push({
@@ -1335,6 +2495,7 @@
 						wx = worldPos.X,
 						wy = worldPos.Y,
 						tileLevel = tile.Level,
+						zIndex = zIndex,
 						camX = camPos.X,
 						camY = camPos.Y,
 						zoom = camera.Zoom,
@@ -1342,6 +2503,12 @@
 						uiScale = uiScale,
 						offsetY = offsetY,
 						turnFontScale = turnFontScale,
+						turnOffX = turnOffX,
+						turnOffY = turnOffY,
+						minimalMode = minimalMode,
+						threatLevel = threatLevel,
+						collateralThreat = collateralThreat,
+						threatHighlight = threatHighlight,
 						facingRight = facingRight,
 						isAllied = isAllied,
 						drawSvgBars = !renderedInWorld,
@@ -1362,21 +2529,28 @@
 						hpDmgAbs = hpDmgAbs,
 						hpLethal = hpLethal,
 						nineLivesIcon = nineLivesIcon,
+						moraleBrush = moraleFlag.brush,
+						moraleOffX = moraleFlag.offX,
+						moraleOffY = moraleFlag.offY,
+						moraleScale = moraleFlag.scale,
 						injuryIcons = cols.injuries,
 						effectIcons = cols.effects,
 						turnOrder = turnOrder,
 						turnNotchFrac = turnNotchFrac,
-						waited = waited,
+						waited = isWaited,
 						opacity = effOpacity,
 						iconsOpacity = effIconsOpacity
 					});
 
-					contentKey += "|" + id + ":" + (facingRight ? "R" : "L") + (renderedInWorld ? "W" : "S")
+					contentKey += "|" + id + ":" + (facingRight ? "R" : "L") + (minimalMode ? ("M" + threatLevel) : (renderedInWorld ? "W" : "S"))
+						+ ":CT" + collateralThreat + ":TH" + threatHighlight
+						+ ":Z" + zIndex
 						+ ":O" + ::Math.round(terrainOcc * 100.0) + "," + ::Math.round(foliageOcc * 100.0)
 						+ ":" + hp + ":" + headArmor + (hadHeadArmor ? "H" : "") + ":" + bodyArmor + (hadBodyArmor ? "B" : "")
 						+ ":" + hDmgInt + ":" + bDmgInt + ":" + hpDmgInt + ":" + (hpLethal ? "K" : "")
 						+ ":" + nineLivesIcon
-						+ ":" + turnOrder + (waited ? "*" : "") + ":N" + ::Math.round(turnNotchFrac * 100.0)
+						+ ":M" + moraleFlag.brush + "," + ::Math.round(moraleFlag.offX) + "," + ::Math.round(moraleFlag.offY) + "," + ::Math.round(moraleFlag.scale * 100.0)
+						+ ":" + turnOrder + (isWaited ? "*" : "") + ":N" + ::Math.round(turnNotchFrac * 100.0)
 						+ ":I" + cols.injuries.len();
 					foreach (ic in cols.injuries)
 						contentKey += "," + ic;
@@ -1388,6 +2562,67 @@
 						posKey += "|" + id + ":T" + ::Math.round(worldPos.X) + "," + ::Math.round(worldPos.Y);
 					else
 						posKey += "|" + id + ":" + tile.ID + ":" + (facingRight ? "R" : "L");
+				}
+
+				// Append move-preview destination tile threat '!' if the moving bro can be 1-shot or 2-shot there
+				if (movePreview != null && movePkg.destThreat.level >= 1)
+				{
+					local moveThreat = movePkg.destThreat.level;
+					local mpTile = movePreview.tile;
+					local mpZ = this.computeTileZIndex(mpTile) + 6;
+					entries.push({
+						id = -999999,
+						wx = mpTile.Pos.X,
+						wy = mpTile.Pos.Y,
+						tileLevel = mpTile.Level,
+						zIndex = mpZ,
+						camX = camPos.X,
+						camY = camPos.Y,
+						zoom = camera.Zoom,
+						camLevel = camera.Level,
+						uiScale = uiScale,
+						offsetY = offsetY,
+						turnFontScale = turnFontScale,
+						turnOffX = 0.0,
+						turnOffY = 0.0,
+						minimalMode = true,
+						isMovePreview = true,
+						threatLevel = moveThreat,
+						collateralThreat = 0,
+						threatHighlight = 0,
+						facingRight = true,
+						isAllied = true,
+						drawSvgBars = false,
+						chunked = false,
+						terrainOcclude = 0.0,
+						foliageOcclude = 0.0,
+						hp = 0,
+						capacity = arcCapacity,
+						barLength = barLength,
+						offsetX = 0.0,
+						curvature = 0.0,
+						headArmor = 0,
+						bodyArmor = 0,
+						hadHeadArmor = false,
+						hadBodyArmor = false,
+						headDmgAbs = 0.0,
+						bodyDmgAbs = 0.0,
+						hpDmgAbs = 0.0,
+						hpLethal = false,
+						nineLivesIcon = "",
+						moraleBrush = "",
+						moraleOffX = 0.0,
+						moraleOffY = 0.0,
+						moraleScale = 1.0,
+						injuryIcons = [],
+						effectIcons = [],
+						turnOrder = 0,
+						turnNotchFrac = -1.0,
+						waited = false,
+						opacity = opacity,
+						iconsOpacity = iconsOpacity
+					});
+					contentKey += "|MP:" + movePreviewKey + ":" + moveThreat + ":" + mpTile.Level;
 				}
 
 				// Hide world bar sprites on any previously rendered actor no longer visible/alive
@@ -1449,28 +2684,24 @@
 		}
 	}
 
-	// Ultra-lightweight camera/position sync called immediately after camera drag, zoom,
-	// scrolling (onUpdate), and pre-render (onRender) so overlay elements stay locked to characters.
-	function syncPositionsNow()
+	// Collect camera/actor position delta without issuing its own IPC call so
+	// ::QoLCollection.syncOverlayCameraNow() can batch MoraleBars + StatusVisuals into 1 call.
+	function collectCameraSyncDelta( _camera, _camPos, _uiScale, _nav )
 	{
 		if (this.__State == null)
-			return;
+			return null;
 		local s = this.__State;
 		if (!s.HasEntries)
-			return;
+			return null;
 		if (!this.isBattleUIVisible())
-			return;
+			return null;
 
 		try
 		{
-			local camera = ::Tactical.getCamera();
-			local camPos = camera.getPos();
-			local uiScale = ::Settings.getVideoMode().UIScale;
 			local offsetY = this.getOffsetY();
 			local turnFontScale = this.getTurnOrderScale();
-			local nav = ::Tactical.getNavigator();
 
-			local posKey = format("%f,%f,%f,%i,%f,%.2f,%.1f", camPos.X, camPos.Y, camera.Zoom, camera.Level, uiScale, turnFontScale, offsetY);
+			local posKey = format("%f,%f,%f,%i,%f,%.2f,%.1f", _camPos.X, _camPos.Y, _camera.Zoom, _camera.Level, _uiScale, turnFontScale, offsetY);
 			local moved = null;
 
 			foreach (item in s.TrackedActors)
@@ -1484,7 +2715,7 @@
 				if (tile == null)
 					continue;
 
-				local isTravelling = nav.isTravelling(a);
+				local isTravelling = _nav.isTravelling(a);
 				local facingRight = a.isAlliedWithPlayer();
 				local worldPos = tile.Pos;
 				if (isTravelling)
@@ -1494,7 +2725,8 @@
 						worldPos = actorPos;
 				}
 
-				if (isTravelling || tile.ID != item.lastTileID || facingRight != item.lastFacing || worldPos.X != item.lastWx || worldPos.Y != item.lastWy || tile.Level != item.lastLevel)
+				local zIndex = this.computeTileZIndex(tile);
+				if (isTravelling || tile.ID != item.lastTileID || facingRight != item.lastFacing || worldPos.X != item.lastWx || worldPos.Y != item.lastWy || tile.Level != item.lastLevel || zIndex != item.lastZIndex)
 				{
 					if (tile.ID != item.lastTileID)
 						s.IsDirty = true;
@@ -1503,6 +2735,7 @@
 					item.lastWx = worldPos.X;
 					item.lastWy = worldPos.Y;
 					item.lastLevel = tile.Level;
+					item.lastZIndex = zIndex;
 					if (moved == null)
 						moved = [];
 					moved.push({
@@ -1510,6 +2743,7 @@
 						wx = worldPos.X,
 						wy = worldPos.Y,
 						tileLevel = tile.Level,
+						zIndex = zIndex,
 						facingRight = facingRight
 					});
 				}
@@ -1523,21 +2757,42 @@
 			if (posKey != s.LastPositionKey)
 			{
 				s.LastPositionKey = posKey;
-				this.callJS("QoL_updateMoraleBarCamera", {
-					camX = camPos.X,
-					camY = camPos.Y,
-					zoom = camera.Zoom,
-					level = camera.Level,
-					uiScale = uiScale,
+				return {
 					offsetY = offsetY,
 					turnFontScale = turnFontScale,
 					moved = moved
-				});
+				};
 			}
 		}
 		catch (err)
 		{
 			::logError("QoLCollection MoraleBars sync error: " + err);
+		}
+		return null;
+	}
+
+	// Ultra-lightweight camera/position sync called immediately after camera drag, zoom,
+	// scrolling (onUpdate), and pre-render (onRender) so overlay elements stay locked to characters.
+	function syncPositionsNow()
+	{
+		if (this.__State == null || !this.__State.HasEntries || !this.isBattleUIVisible())
+			return;
+		local camera = ::Tactical.getCamera();
+		local camPos = camera.getPos();
+		local uiScale = ::Settings.getVideoMode().UIScale;
+		local delta = this.collectCameraSyncDelta(camera, camPos, uiScale, ::Tactical.getNavigator());
+		if (delta != null)
+		{
+			this.callJS("QoL_updateMoraleBarCamera", {
+				camX = camPos.X,
+				camY = camPos.Y,
+				zoom = camera.Zoom,
+				level = camera.Level,
+				uiScale = uiScale,
+				offsetY = delta.offsetY,
+				turnFontScale = delta.turnFontScale,
+				moved = delta.moved
+			});
 		}
 	}
 };

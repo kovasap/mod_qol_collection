@@ -19,7 +19,7 @@
 		q.HD_getActorOverlayEntry = @(__original) { function HD_getActorOverlayEntry( _actor )
 		{
 			local entry = __original(_actor);
-			if (_actor != null && !_actor.isPlayerControlled() && ::QoLCollection.HitchanceOverlay.isAnyOverlayEnabled())
+			if (_actor != null && !_actor.isPlayerControlled() && ::QoLCollection.HitchanceOverlay.shouldSuppressHardenedOverlay())
 			{
 				entry.visible = false;
 				if ("chanceToBeHit" in entry)

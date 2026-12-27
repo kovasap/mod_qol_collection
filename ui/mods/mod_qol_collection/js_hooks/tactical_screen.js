@@ -7,57 +7,7 @@ TacticalScreen.prototype.createDIV = function( _parentDiv )
 
 	var self = this;
 
-	// Ability bar mounts directly on .root-screen (z-index above .tooltip-screen)
-	this.mQoL_AbilityBar = new QoL_AbilityBar({
-		onBarMouseEnter: function( _data )
-		{
-			if (self.mSQHandle !== null)
-				SQ.call(self.mSQHandle, 'QoL_onBarMouseEnter', _data);
-		},
-		onBarMouseLeave: function()
-		{
-			if (self.mSQHandle !== null)
-				SQ.call(self.mSQHandle, 'QoL_onBarMouseLeave');
-		},
-		onPopupDismiss: function()
-		{
-			if (self.mSQHandle !== null)
-				SQ.call(self.mSQHandle, 'QoL_onPopupDismiss');
-		},
-		onSkillHoverEnter: function( _data )
-		{
-			if (self.mSQHandle !== null)
-				SQ.call(self.mSQHandle, 'QoL_onSkillHoverEnter', _data);
-		},
-		onSkillHoverLeave: function( _data )
-		{
-			if (self.mSQHandle !== null)
-				SQ.call(self.mSQHandle, 'QoL_onSkillHoverLeave', _data);
-		},
-		onSkillClicked: function( _data )
-		{
-			if (self.mSQHandle !== null)
-				SQ.call(self.mSQHandle, 'QoL_onSkillClicked', _data);
-		},
-		onSwapHoverEnter: function( _data )
-		{
-			if (self.mSQHandle !== null)
-				SQ.call(self.mSQHandle, 'QoL_onSwapHoverEnter', _data);
-		},
-		onSwapHoverLeave: function()
-		{
-			if (self.mSQHandle !== null)
-				SQ.call(self.mSQHandle, 'QoL_onSwapHoverLeave');
-		},
-		onSwapClicked: function( _data )
-		{
-			if (self.mSQHandle !== null)
-				SQ.call(self.mSQHandle, 'QoL_onSwapClicked', _data);
-		}
-	});
-	this.mQoL_AbilityBar.create(this.mContainer);
-
-	// Action List & Translucent Pie Chart mounts directly on .root-screen (z-index above .tooltip-screen)
+	// Skill-bar target lists mount directly on .root-screen (z-index above .tooltip-screen)
 	this.mQoL_ActionList = new QoL_ActionList({
 		onListMouseEnter: function()
 		{
@@ -108,11 +58,18 @@ TacticalScreen.prototype.createDIV = function( _parentDiv )
 
 	this.mQoL_StatusOverlay = new QoL_StatusOverlay();
 	this.mQoL_StatusOverlay.create(this.mContainer);
+
+	this.mQoL_FloatingDamage = new QoL_FloatingDamage();
+	this.mQoL_FloatingDamage.create(this.mContainer);
+
+	// Ensure Reforged's hit-chance overlay hook is attached even if rf_hitchance_overlay.js loaded after us
+	QoLCollection.ensureRFHitchanceHook();
 };
 
 QoLCollection.Hooks.TacticalScreen_show = TacticalScreen.prototype.show;
 TacticalScreen.prototype.show = function()
 {
+	QoLCollection.ensureRFHitchanceHook();
 	QoLCollection.Hooks.TacticalScreen_show.call(this);
 
 	if (this.mQoL_MoraleBars !== null && this.mQoL_MoraleBars !== undefined)
@@ -135,8 +92,6 @@ TacticalScreen.prototype.show = function()
 QoLCollection.Hooks.TacticalScreen_hide = TacticalScreen.prototype.hide;
 TacticalScreen.prototype.hide = function()
 {
-	if (this.mQoL_AbilityBar !== null && this.mQoL_AbilityBar !== undefined)
-		this.mQoL_AbilityBar.hideAll();
 	if (this.mQoL_ActionList !== null && this.mQoL_ActionList !== undefined)
 		this.mQoL_ActionList.hide();
 	if (this.mQoL_HitchanceOverlay !== null && this.mQoL_HitchanceOverlay !== undefined)
@@ -147,6 +102,8 @@ TacticalScreen.prototype.hide = function()
 		this.mQoL_StatusVisuals.clear();
 	if (this.mQoL_StatusOverlay !== null && this.mQoL_StatusOverlay !== undefined)
 		this.mQoL_StatusOverlay.clear();
+	if (this.mQoL_FloatingDamage !== null && this.mQoL_FloatingDamage !== undefined)
+		this.mQoL_FloatingDamage.clear();
 	QoLCollection.CharacterRects = [];
 
 	QoLCollection.Hooks.TacticalScreen_hide.call(this);
@@ -158,11 +115,6 @@ TacticalScreen.prototype.destroyDIV = function()
 	if (QoLCollection.ActiveTacticalScreen === this)
 		QoLCollection.ActiveTacticalScreen = null;
 	QoLCollection.CharacterRects = [];
-	if (this.mQoL_AbilityBar !== null && this.mQoL_AbilityBar !== undefined)
-	{
-		this.mQoL_AbilityBar.destroy();
-		this.mQoL_AbilityBar = null;
-	}
 	if (this.mQoL_ActionList !== null && this.mQoL_ActionList !== undefined)
 	{
 		this.mQoL_ActionList.destroy();
@@ -187,6 +139,11 @@ TacticalScreen.prototype.destroyDIV = function()
 	{
 		this.mQoL_StatusOverlay.destroy();
 		this.mQoL_StatusOverlay = null;
+	}
+	if (this.mQoL_FloatingDamage !== null && this.mQoL_FloatingDamage !== undefined)
+	{
+		this.mQoL_FloatingDamage.destroy();
+		this.mQoL_FloatingDamage = null;
 	}
 	QoLCollection.Hooks.TacticalScreen_destroyDIV.call(this);
 };
@@ -216,30 +173,10 @@ TacticalScreen.prototype.QoL_clearHitchanceLabels = function()
 		this.mQoL_HitchanceOverlay.clear();
 };
 
-// Squirrel -> JS endpoints: One-Click Ability Menus
-TacticalScreen.prototype.QoL_setAbilityMenus = function( _menus )
-{
-	if (this.mQoL_AbilityBar !== null)
-		this.mQoL_AbilityBar.setMenus(_menus);
-};
-
-TacticalScreen.prototype.QoL_updateAbilityMenuPositions = function( _positions )
-{
-	if (this.mQoL_AbilityBar !== null)
-		this.mQoL_AbilityBar.updatePositions(_positions);
-};
-
-TacticalScreen.prototype.QoL_hideAbilityMenus = function()
-{
-	if (this.mQoL_AbilityBar !== null)
-		this.mQoL_AbilityBar.hideAll();
-};
-
+// Squirrel -> JS endpoint: Visible Character Rects (for docked tooltip avoidance)
 TacticalScreen.prototype.QoL_setCharacterRects = function( _rects )
 {
 	QoLCollection.CharacterRects = jQuery.isArray(_rects) ? _rects : [];
-	if (this.mQoL_AbilityBar !== null && this.mQoL_AbilityBar !== undefined)
-		this.mQoL_AbilityBar.layoutMenus();
 	QoLCollection.repositionActiveTooltip();
 };
 
@@ -306,32 +243,137 @@ TacticalScreen.prototype.QoL_clearStatusVisuals = function()
 		this.mQoL_StatusVisuals.clear();
 };
 
-// Squirrel -> JS endpoint: Compact Vertical HUD (Hide Bottom Turn Order Bar) & Turn Order Button
+// Unified Squirrel -> JS camera/actor position sync (batches MoraleBars + StatusVisuals into one IPC call)
+TacticalScreen.prototype.QoL_syncOverlayCamera = function( _data )
+{
+	if (_data === null || _data === undefined)
+		return;
+
+	if (_data.bars !== null && _data.bars !== undefined && this.mQoL_MoraleBars !== null)
+	{
+		this.mQoL_MoraleBars.updateCamera({
+			camX: _data.camX,
+			camY: _data.camY,
+			zoom: _data.zoom,
+			level: _data.level,
+			uiScale: _data.uiScale,
+			offsetY: _data.bars.offsetY,
+			turnFontScale: _data.bars.turnFontScale,
+			moved: _data.bars.moved
+		});
+	}
+
+	if (_data.statusVisuals !== null && _data.statusVisuals !== undefined && this.mQoL_StatusVisuals !== null)
+	{
+		this.mQoL_StatusVisuals.updateCamera({
+			camX: _data.camX,
+			camY: _data.camY,
+			zoom: _data.zoom,
+			level: _data.level,
+			uiScale: _data.uiScale,
+			moved: _data.statusVisuals.moved
+		});
+	}
+
+	if (this.mQoL_FloatingDamage !== null && this.mQoL_FloatingDamage !== undefined)
+	{
+		this.mQoL_FloatingDamage.updateCamera({
+			camX: _data.camX,
+			camY: _data.camY,
+			zoom: _data.zoom,
+			level: _data.level,
+			uiScale: _data.uiScale
+		});
+	}
+};
+
+// Squirrel -> JS endpoint: Dim unaffordable skills in skill bar during move preview
+TacticalScreen.prototype.QoL_setMovePreviewSkills = function( _data )
+{
+	var tsb = this.mTurnSequenceBarModule;
+	if (tsb === null || tsb === undefined || tsb.mSkillsContainer === null || tsb.mSkillsContainer === undefined)
+		return;
+
+	var active = (_data !== null && _data !== undefined && _data.active === true);
+	var set = {};
+	if (active && jQuery.isArray(_data.unaffordable))
+	{
+		for (var i = 0; i < _data.unaffordable.length; ++i)
+			set[_data.unaffordable[i]] = true;
+	}
+
+	tsb.mSkillsContainer.find('.l-skill').each(function()
+	{
+		var el = $(this);
+		var sid = el.data('qol-skill-id');
+		var isDim = (active && sid !== undefined && set[sid] === true);
+		el.toggleClass('qol-move-unaffordable', isDim);
+	});
+};
+
+// Squirrel -> JS endpoints: Floating Damage % Numbers & Status Popups
+TacticalScreen.prototype.QoL_spawnFloatingDamage = function( _data )
+{
+	if (this.mQoL_FloatingDamage !== null && this.mQoL_FloatingDamage !== undefined)
+		this.mQoL_FloatingDamage.spawn(_data);
+};
+
+TacticalScreen.prototype.QoL_spawnFloatingStatus = function( _data )
+{
+	if (this.mQoL_FloatingDamage !== null && this.mQoL_FloatingDamage !== undefined)
+		this.mQoL_FloatingDamage.spawnStatus(_data);
+};
+
+TacticalScreen.prototype.QoL_clearFloatingDamage = function()
+{
+	if (this.mQoL_FloatingDamage !== null && this.mQoL_FloatingDamage !== undefined)
+		this.mQoL_FloatingDamage.clear();
+};
+
+// Squirrel -> JS endpoint: Compact Vertical HUD (Hide Bottom Turn Order Bar) & Left Toggle Column
 TacticalScreen.prototype.QoL_setHudLayout = function( _data )
 {
 	if (_data === null || _data === undefined)
 		return;
 
 	var hideTurnBar = (_data.hideTurnBar === true);
+	var suppressReforgedHC = (_data.suppressReforgedHC === true);
 	var turnToggled = (_data.turnOrderToggled === true);
-	var activeIni = (typeof _data.activeInitiative === 'number') ? Math.round(_data.activeInitiative) : 0;
-	var iniText = '' + activeIni;
+	var minimalMode = (_data.minimalMode === true);
+	var turnText = turnToggled ? '1' : '0';
 
 	QoLCollection.HideTurnOrderBar = hideTurnBar;
+
+	if (this.mContainer !== null && this.mContainer !== undefined)
+	{
+		this.mContainer.toggleClass('qol-suppress-rf-hc', suppressReforgedHC);
+	}
 
 	var tsbModule = this.mTurnSequenceBarModule;
 	if (tsbModule !== null && tsbModule !== undefined && tsbModule.mContainer !== null)
 	{
 		tsbModule.mContainer.toggleClass('qol-hide-turn-bar', hideTurnBar);
 
-		if (typeof tsbModule.QoL_ensureTurnOrderButton === 'function')
-			tsbModule.QoL_ensureTurnOrderButton();
+		if (typeof tsbModule.QoL_ensureToggleColumn === 'function')
+			tsbModule.QoL_ensureToggleColumn();
 
 		if (tsbModule.mQoL_TurnOrderBtn !== null && tsbModule.mQoL_TurnOrderBtn !== undefined)
 		{
-			tsbModule.mQoL_TurnOrderBtn.toggleClass('is-toggled', turnToggled);
-			tsbModule.mQoL_TurnOrderBtn.toggleClass('is-wide-num', iniText.length >= 3);
-			tsbModule.mQoL_TurnOrderBtn.find('.label').text(iniText);
+			tsbModule.mQoL_TurnOrderBtn.find('.label').text(turnText);
+		}
+
+		if (tsbModule.mQoL_MinimalBtn !== null && tsbModule.mQoL_MinimalBtn !== undefined)
+		{
+			if (typeof tsbModule.QoL_updateMinimalButtonSymbol === 'function')
+				tsbModule.QoL_updateMinimalButtonSymbol(minimalMode);
+		}
+
+		if (tsbModule.mQoL_ToggleCol !== null && tsbModule.mQoL_ToggleCol !== undefined &&
+			tsbModule.mEndTurnButtonContainer !== null && tsbModule.mEndTurnButtonContainer !== undefined &&
+			!tsbModule.mEndTurnButtonContainer.hasClass('display-none') &&
+			tsbModule.mQoL_ToggleCol.hasClass('display-none'))
+		{
+			tsbModule.mQoL_ToggleCol.removeClass('display-none').addClass('display-block').css('opacity', 1);
 		}
 
 		if (typeof tsbModule.QoL_relayoutSkills === 'function')
@@ -368,47 +410,106 @@ TacticalScreen.prototype.QoL_hideActionList = function()
 // on skill hover and keep skill-bar target columns aligned when skills rebuild.
 if (typeof TacticalScreenTurnSequenceBarModule !== 'undefined')
 {
-	TacticalScreenTurnSequenceBarModule.prototype.QoL_ensureTurnOrderButton = function()
+	TacticalScreenTurnSequenceBarModule.prototype.QoL_updateMinimalButtonSymbol = function( _minimalMode )
 	{
-		if (this.mContainer === null || this.mContainer === undefined)
-			return;
-		if (this.mQoL_TurnOrderBtn !== null && this.mQoL_TurnOrderBtn !== undefined)
+		if (this.mQoL_MinimalBtn === null || this.mQoL_MinimalBtn === undefined)
 			return;
 
-		var buttonsContainer = this.mContainer.find('.right-container .top-container .buttons-container:first');
-		if (buttonsContainer.length === 0)
+		var label = this.mQoL_MinimalBtn.find('.label');
+		if (label.length === 0)
 			return;
 
-		var btnContainer = $('<div class="l-button-container qol-turn-order-btn-container"/>');
-		var layout = $('<div class="l-button"/>');
-		btnContainer.append(layout);
+		var modeKey = _minimalMode ? 'min' : 'full';
+		if (this.mQoL_MinimalBtnMode === modeKey)
+			return;
+		this.mQoL_MinimalBtnMode = modeKey;
 
-		var btn = null;
-		if (typeof layout.createTextButton === 'function')
+		label.empty();
+		if (_minimalMode)
 		{
-			btn = layout.createTextButton('0', null, 'qol-turn-order-btn', 6);
+			label.text('!');
 		}
 		else
 		{
-			btn = $('<div class="ui-control button-6 text-font-normal qol-turn-order-btn"><span class="label">0</span></div>');
-			layout.append(btn);
+			// Crisp vertical bar-pair SVG glyph built in SVG namespace for Coherent UI compatibility
+			var ns = 'http://www.w3.org/2000/svg';
+			var svg = document.createElementNS(ns, 'svg');
+			svg.setAttribute('class', 'qol-bar-glyph');
+			svg.setAttribute('viewBox', '0 0 24 24');
+			svg.setAttribute('width', '20');
+			svg.setAttribute('height', '20');
+			var rects = [
+				{ x: '5', y: '3', width: '4.5', height: '18', rx: '1.2' },
+				{ x: '13.5', y: '3', width: '4.5', height: '8', rx: '1.2' },
+				{ x: '13.5', y: '13', width: '4.5', height: '8', rx: '1.2' }
+			];
+			for (var i = 0; i < rects.length; ++i)
+			{
+				var r = document.createElementNS(ns, 'rect');
+				r.setAttribute('x', rects[i].x);
+				r.setAttribute('y', rects[i].y);
+				r.setAttribute('width', rects[i].width);
+				r.setAttribute('height', rects[i].height);
+				r.setAttribute('rx', rects[i].rx);
+				r.setAttribute('stroke', '#000000');
+				r.setAttribute('stroke-width', '1.4');
+				svg.appendChild(r);
+			}
+			label[0].appendChild(svg);
 		}
+	};
 
-		btn.on('mouseenter.qolto', function()
+	TacticalScreenTurnSequenceBarModule.prototype.QoL_ensureToggleColumn = function()
+	{
+		if (this.mContainer === null || this.mContainer === undefined)
+			return;
+		if (this.mQoL_ToggleCol !== null && this.mQoL_ToggleCol !== undefined)
+			return;
+
+		var topContainer = this.mContainer.find('.right-container .top-container:first');
+		if (topContainer.length === 0)
+			return;
+
+		var col = $('<div class="qol-hud-toggle-col"/>');
+		var selfTsb = this;
+		this.mQoL_TurnOrderHovered = false;
+		this.mQoL_MinimalBtnMode = null;
+
+		var makeBtn = function( _initialText, _btnClass, _wrapClass )
 		{
+			var c = $('<div class="l-button-container ' + _wrapClass + '"/>');
+			var l = $('<div class="l-button"/>');
+			c.append(l);
+			var b = null;
+			if (typeof l.createTextButton === 'function')
+			{
+				b = l.createTextButton(_initialText, null, _btnClass, 6);
+			}
+			else
+			{
+				b = $('<div class="ui-control button-6 text-font-normal ' + _btnClass + '"><span class="label">' + _initialText + '</span></div>');
+				l.append(b);
+			}
+			return { container: c, btn: b };
+		};
+
+		// 1. Turn Order Number toggle button ("0" = off, "1" = on; hover previews turn numbers)
+		var toPair = makeBtn('0', 'qol-turn-order-btn', 'qol-turn-order-btn-container');
+		toPair.btn.on('mouseenter.qolto', function()
+		{
+			selfTsb.mQoL_TurnOrderHovered = true;
 			var ts = QoLCollection.ActiveTacticalScreen;
 			if (ts !== null && ts !== undefined && ts.mSQHandle !== null)
 				SQ.call(ts.mSQHandle, 'QoL_onTurnOrderButtonHover', true);
 		});
-
-		btn.on('mouseleave.qolto', function()
+		toPair.btn.on('mouseleave.qolto', function()
 		{
+			selfTsb.mQoL_TurnOrderHovered = false;
 			var ts = QoLCollection.ActiveTacticalScreen;
 			if (ts !== null && ts !== undefined && ts.mSQHandle !== null)
 				SQ.call(ts.mSQHandle, 'QoL_onTurnOrderButtonHover', false);
 		});
-
-		btn.on('mousedown.qolto', function( _event )
+		toPair.btn.on('mousedown.qolto', function( _event )
 		{
 			if (_event.which === 1)
 			{
@@ -416,8 +517,7 @@ if (typeof TacticalScreenTurnSequenceBarModule !== 'undefined')
 				_event.stopPropagation();
 			}
 		});
-
-		btn.on('click.qolto', function( _event )
+		toPair.btn.on('click.qolto', function( _event )
 		{
 			if (_event.which !== 1)
 				return;
@@ -428,18 +528,46 @@ if (typeof TacticalScreenTurnSequenceBarModule !== 'undefined')
 				SQ.call(ts.mSQHandle, 'QoL_onTurnOrderButtonClick');
 		});
 
+		// 2. Minimal / Full UI toggle button ("!" = minimal threat-only mode, bar symbol = full bars mode)
+		var minPair = makeBtn('', 'qol-minimal-btn', 'qol-minimal-btn-container');
+		minPair.btn.on('mousedown.qolmin', function( _event )
+		{
+			if (_event.which === 1)
+			{
+				_event.preventDefault();
+				_event.stopPropagation();
+			}
+		});
+		minPair.btn.on('click.qolmin', function( _event )
+		{
+			if (_event.which !== 1)
+				return;
+			_event.preventDefault();
+			_event.stopPropagation();
+			var ts = QoLCollection.ActiveTacticalScreen;
+			if (ts !== null && ts !== undefined && ts.mSQHandle !== null)
+				SQ.call(ts.mSQHandle, 'QoL_onMinimalModeButtonClick');
+		});
+
+		col.append(toPair.container);
+		col.append(minPair.container);
+
 		// Mirror current visibility of the other wait/end buttons on creation
 		if (this.mEndTurnButtonContainer !== null && this.mEndTurnButtonContainer !== undefined && this.mEndTurnButtonContainer.length > 0)
 		{
 			if (this.mEndTurnButtonContainer.hasClass('display-none'))
-				btnContainer.addClass('display-none').css('opacity', 0);
+				col.addClass('display-none').css('opacity', 0);
 			else
-				btnContainer.addClass('display-block').css('opacity', 1);
+				col.addClass('display-block').css('opacity', 1);
 		}
 
-		buttonsContainer.append(btnContainer);
-		this.mQoL_TurnOrderBtnContainer = btnContainer;
-		this.mQoL_TurnOrderBtn = btn;
+		topContainer.append(col);
+		this.mQoL_ToggleCol = col;
+		this.mQoL_TurnOrderBtnContainer = toPair.container;
+		this.mQoL_TurnOrderBtn = toPair.btn;
+		this.mQoL_MinimalBtnContainer = minPair.container;
+		this.mQoL_MinimalBtn = minPair.btn;
+		this.QoL_updateMinimalButtonSymbol(false);
 	};
 
 	QoLCollection.Hooks.TSB_destroyDIV = TacticalScreenTurnSequenceBarModule.prototype.destroyDIV;
@@ -447,14 +575,22 @@ if (typeof TacticalScreenTurnSequenceBarModule !== 'undefined')
 	{
 		if (this.mQoL_TurnOrderBtn !== null && this.mQoL_TurnOrderBtn !== undefined)
 		{
-			this.mQoL_TurnOrderBtn.remove();
+			this.mQoL_TurnOrderBtn.off('.qolto');
 			this.mQoL_TurnOrderBtn = null;
 		}
-		if (this.mQoL_TurnOrderBtnContainer !== null && this.mQoL_TurnOrderBtnContainer !== undefined)
+		if (this.mQoL_MinimalBtn !== null && this.mQoL_MinimalBtn !== undefined)
 		{
-			this.mQoL_TurnOrderBtnContainer.remove();
-			this.mQoL_TurnOrderBtnContainer = null;
+			this.mQoL_MinimalBtn.off('.qolmin');
+			this.mQoL_MinimalBtn = null;
 		}
+		if (this.mQoL_ToggleCol !== null && this.mQoL_ToggleCol !== undefined)
+		{
+			this.mQoL_ToggleCol.remove();
+			this.mQoL_ToggleCol = null;
+		}
+		this.mQoL_TurnOrderBtnContainer = null;
+		this.mQoL_MinimalBtnContainer = null;
+		this.mQoL_MinimalBtnMode = null;
 		QoLCollection.Hooks.TSB_destroyDIV.call(this);
 	};
 
@@ -513,6 +649,7 @@ if (typeof TacticalScreenTurnSequenceBarModule !== 'undefined')
 		if (lastSkillLayout.length > 0)
 		{
 			lastSkillLayout.data('qol-skill-label', _label);
+			lastSkillLayout.data('qol-skill-id', _skill.id);
 		}
 
 		var lastSkill = lastSkillLayout.find('.skill:first');
@@ -572,7 +709,7 @@ if (typeof TacticalScreenTurnSequenceBarModule !== 'undefined')
 				this.mEndTurnAllButtonContainer,
 				this.mWaitTurnButtonContainer,
 				this.mWaitTurnAllButtonContainer,
-				this.mQoL_TurnOrderBtnContainer,
+				this.mQoL_ToggleCol,
 				this.mSkillsContainer
 			];
 			for (var i = 0; i < panels.length; ++i)
@@ -586,19 +723,27 @@ if (typeof TacticalScreenTurnSequenceBarModule !== 'undefined')
 			}
 		}
 
-		if (this.mQoL_TurnOrderBtnContainer !== null && this.mQoL_TurnOrderBtnContainer !== undefined && this.mQoL_TurnOrderBtnContainer.length > 0)
+		if (_show === false && this.mQoL_TurnOrderHovered === true)
+		{
+			this.mQoL_TurnOrderHovered = false;
+			var ts = QoLCollection.ActiveTacticalScreen;
+			if (ts !== null && ts !== undefined && ts.mSQHandle !== null)
+				SQ.call(ts.mSQHandle, 'QoL_onTurnOrderButtonHover', false);
+		}
+
+		if (this.mQoL_ToggleCol !== null && this.mQoL_ToggleCol !== undefined && this.mQoL_ToggleCol.length > 0)
 		{
 			if (_instant !== undefined && typeof(_instant) === 'boolean')
 			{
-				this.mQoL_TurnOrderBtnContainer.css({ opacity: _show ? 1 : 0 });
+				this.mQoL_ToggleCol.css({ opacity: _show ? 1 : 0 });
 				if (_show)
-					this.mQoL_TurnOrderBtnContainer.removeClass('display-none').addClass('display-block');
+					this.mQoL_ToggleCol.removeClass('display-none').addClass('display-block');
 				else
-					this.mQoL_TurnOrderBtnContainer.addClass('display-none').removeClass('display-block');
+					this.mQoL_ToggleCol.addClass('display-none').removeClass('display-block');
 			}
 			else
 			{
-				this.mQoL_TurnOrderBtnContainer.velocity('stop', true).velocity(
+				this.mQoL_ToggleCol.velocity('stop', true).velocity(
 					{ opacity: _show ? 1 : 0 },
 					{
 						duration: _show ? this.mStatsPanelFadeInTime : this.mStatsPanelFadeOutTime,
@@ -659,7 +804,9 @@ if (typeof TacticalScreenTurnSequenceBarModule !== 'undefined')
 				if (!skillsVisible)
 					return;
 				var statsHidden = self.mStatsContainer.hasClass('display-none') || parseFloat(self.mStatsContainer.css('opacity')) < 0.5;
-				if (statsHidden)
+				var turnBtnHidden = (self.mQoL_ToggleCol !== null && self.mQoL_ToggleCol !== undefined && self.mQoL_ToggleCol.length > 0) &&
+					(self.mQoL_ToggleCol.hasClass('display-none') || parseFloat(self.mQoL_ToggleCol.css('opacity')) < 0.5);
+				if (statsHidden || turnBtnHidden)
 				{
 					self.showStatsPanel(true, true);
 				}
@@ -675,3 +822,78 @@ if (typeof TacticalScreenTurnSequenceBarModule !== 'undefined')
 		}
 	};
 }
+
+// Append stacked remaining armor (top) and remaining HP (bottom) % destroyed next to
+// Reforged's native hit-chance values on both toHit (player attack) and toBeHit (enemy attack,
+// with a lethal skull icon when an enemy hit can one-shot the subject).
+// Called idempotently at parse time AND in TacticalScreen.createDIV/show so JS load order can never miss it.
+QoLCollection.ensureRFHitchanceHook = function()
+{
+	if (typeof RF_HitchanceOverlay === 'undefined' || !RF_HitchanceOverlay.prototype || typeof RF_HitchanceOverlay.prototype.fillLabel !== 'function')
+		return;
+	if (RF_HitchanceOverlay.prototype.fillLabel.__qolDmgWrapped === true)
+		return;
+
+	var appendPartDmg = function( _row, _partData, _allowOneShotSkull )
+	{
+		if (_row.length === 0 || _partData === null || _partData === undefined)
+			return;
+
+		var armPct = (typeof _partData.qolArmorPct === 'number' && _partData.qolArmorPct > 0) ? Math.round(_partData.qolArmorPct) : 0;
+		var hpPct = (typeof _partData.qolHpPct === 'number' && _partData.qolHpPct > 0) ? Math.round(_partData.qolHpPct) : 0;
+		var isOneShot = (_allowOneShotSkull === true && _partData.qolOneShot === true);
+		if (armPct <= 0 && hpPct <= 0 && !isOneShot)
+			return;
+
+		var warnIcon = _row.children('.rf-hitchance-warning').first();
+
+		if (armPct > 0 || hpPct > 0)
+		{
+			var dmgWrap = $('<div class="qol-rf-dmg-group"/>');
+			if (armPct > 0)
+			{
+				dmgWrap.append($('<span class="qol-rf-dmg qol-rf-dmg-armor"/>').text('-' + armPct + '%'));
+			}
+			if (hpPct > 0)
+			{
+				var hpSpan = $('<span class="qol-rf-dmg qol-rf-dmg-hp"/>').text('-' + hpPct + '%');
+				if (_partData.qolHpLethal === true || isOneShot)
+					hpSpan.addClass('qol-rf-dmg-lethal');
+				dmgWrap.append(hpSpan);
+			}
+
+			if (warnIcon.length > 0)
+				dmgWrap.insertBefore(warnIcon);
+			else
+				_row.append(dmgWrap);
+		}
+
+		if (isOneShot)
+		{
+			var skull = $('<img class="qol-rf-oneshot-skull"/>').attr('src', Path.GFX + 'ui/icons/kills.png');
+			if (warnIcon.length > 0)
+				skull.insertBefore(warnIcon);
+			else
+				_row.append(skull);
+		}
+	};
+
+	QoLCollection.Hooks.RF_HitchanceOverlay_fillLabel = RF_HitchanceOverlay.prototype.fillLabel;
+	var wrappedFillLabel = function( _label, _data, _context )
+	{
+		QoLCollection.Hooks.RF_HitchanceOverlay_fillLabel.call(this, _label, _data, _context);
+
+		if (_label === null || _label === undefined || _data === null || _data === undefined)
+			return;
+
+		if (_data.toHit)
+			appendPartDmg(_label.children('.rf-hitchance-to-hit').first(), _data.toHit, false);
+
+		if (_data.toBeHit)
+			appendPartDmg(_label.children('.rf-hitchance-to-be-hit').first(), _data.toBeHit, true);
+	};
+	wrappedFillLabel.__qolDmgWrapped = true;
+	RF_HitchanceOverlay.prototype.fillLabel = wrappedFillLabel;
+};
+
+QoLCollection.ensureRFHitchanceHook();

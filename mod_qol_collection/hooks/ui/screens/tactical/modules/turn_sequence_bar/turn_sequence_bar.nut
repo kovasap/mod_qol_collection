@@ -1,4 +1,20 @@
 ::QoLCollection.HooksMod.hook("scripts/ui/screens/tactical/modules/turn_sequence_bar/turn_sequence_bar", function(q) {
+	local refreshExternalTurnOrderMod = function( _tsb )
+	{
+		if (!("updateTurnOrderNumbers" in _tsb))
+			return;
+		if (!("TurnOrderNumbers" in ::getroottable()) || ::TurnOrderNumbers == null)
+			return;
+		try
+		{
+			if (::Tactical.isActive() && !("InShutdown" in _tsb.m && _tsb.m.InShutdown == true) && !("IsBattleEnded" in _tsb.m && _tsb.m.IsBattleEnded == true))
+				_tsb.updateTurnOrderNumbers();
+		}
+		catch (err)
+		{
+		}
+	};
+
 	q.initNextTurn = @(__original) { function initNextTurn( _force = false )
 	{
 		::QoLCollection.OneClick.clear();
@@ -23,6 +39,7 @@
 		::QoLCollection.StatusVisuals.markDirty(true);
 		::QoLCollection.EndedTurnTint.markDirty();
 		__original();
+		refreshExternalTurnOrderMod(this);
 	}}.initNextTurnBecauseOfWait;
 
 	q.initNextRound = @(__original) { function initNextRound()
@@ -37,6 +54,7 @@
 		::QoLCollection.EndedTurnTint.restoreAll("initNextRound");
 		::QoLCollection.EndedTurnTint.markDirty();
 		__original();
+		refreshExternalTurnOrderMod(this);
 	}}.initNextRound;
 
 	q.removeEntity = @(__original) { function removeEntity( _entity )
@@ -48,6 +66,7 @@
 		::QoLCollection.StatusVisuals.markDirty(true);
 		::QoLCollection.OneClick.markDirty();
 		::QoLCollection.ActionList.markDirty();
+		refreshExternalTurnOrderMod(this);
 	}}.removeEntity;
 
 	q.updateEntity = @(__original) { function updateEntity( _entityId )
@@ -66,6 +85,7 @@
 		__original(_entityId);
 		::QoLCollection.MoraleBars.markDirty(true);
 		::QoLCollection.StatusOverlay.markDirty(true);
+		refreshExternalTurnOrderMod(this);
 	}}.pushEntityBack;
 
 	q.moveEntityToFront = @(__original) { function moveEntityToFront( _entityId )
@@ -73,6 +93,7 @@
 		__original(_entityId);
 		::QoLCollection.MoraleBars.markDirty(true);
 		::QoLCollection.StatusOverlay.markDirty(true);
+		refreshExternalTurnOrderMod(this);
 	}}.moveEntityToFront;
 
 	q.insertEntity = @(__original) { function insertEntity( _entity )
@@ -80,11 +101,13 @@
 		__original(_entity);
 		::QoLCollection.MoraleBars.markDirty(true);
 		::QoLCollection.StatusOverlay.markDirty(true);
+		refreshExternalTurnOrderMod(this);
 	}}.insertEntity;
 
 	q.onEntityEnteredFirstSlot = @(__original) { function onEntityEnteredFirstSlot( _entityId )
 	{
 		__original(_entityId);
 		::QoLCollection.MoraleBars.markDirty(true);
+		refreshExternalTurnOrderMod(this);
 	}}.onEntityEnteredFirstSlot;
 });

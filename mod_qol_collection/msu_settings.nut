@@ -4,7 +4,11 @@ local onSettingChanged = function( _oldValue )
 		return;
 
 	if ("HitchanceOverlay" in ::QoLCollection)
+	{
 		::QoLCollection.HitchanceOverlay.markDirty(true);
+		if (::QoLCollection.HitchanceOverlay.shouldSuppressHardenedOverlay())
+			::QoLCollection.HitchanceOverlay.clearHardenedHitchanceOverlay();
+	}
 
 	if ("ActionList" in ::QoLCollection)
 	{
@@ -20,9 +24,7 @@ local onSettingChanged = function( _oldValue )
 
 	if ("MoraleBars" in ::QoLCollection)
 	{
-		::QoLCollection.MoraleBars.clear();
-		::QoLCollection.MoraleBars.markDirty(true);
-		::QoLCollection.MoraleBars.syncHudLayout(true);
+		::QoLCollection.MoraleBars.onSettingChanged();
 	}
 
 	if ("EndedTurnTint" in ::QoLCollection)
@@ -34,12 +36,27 @@ local onSettingChanged = function( _oldValue )
 	{
 		::QoLCollection.StatusVisuals.onSettingChanged();
 	}
+
+	if ("FloatingDamage" in ::QoLCollection)
+	{
+		::QoLCollection.FloatingDamage.onSettingChanged();
+	}
+
+	if ("OneClick" in ::QoLCollection && ::QoLCollection.getSetting("AutoPrimeOnHover") != true)
+	{
+		::QoLCollection.OneClick.cancelAutoPrime(true);
+	}
+
+	if (("Reforged" in ::getroottable()) && ::Reforged != null && ("HitchanceOverlay" in ::Reforged) && ::Reforged.HitchanceOverlay != null)
+	{
+		::Reforged.HitchanceOverlay.setDirty();
+	}
 };
 
 // ============================================================================
-// Page 1: Curved Health & Armor Bars
+// Page 1: Curved Health & Armor Bars & Turn Order Indicators
 // ============================================================================
-local barsPage = ::QoLCollection.Mod.ModSettings.addPage("CurvedBars", "Health & Armor Bars");
+local barsPage = ::QoLCollection.Mod.ModSettings.addPage("CurvedBars", "Bars & Turn Order");
 
 barsPage.addTitle("QoL_Title_CurvedBars", "Curved Health & Armor Bars");
 
@@ -48,6 +65,34 @@ barsPage.addBooleanSetting(
 	::QoLCollection.Defaults.EnableMoraleBarsOverlay,
 	"Enable Curved Health & Armor Bars",
 	"Display curved health (inner) and armor (outer: head top, body bottom) arcs behind each character, with deeper-colored layered backing bars for pools above capacity and a Nine Lives indicator."
+).addAfterChangeCallback(onSettingChanged);
+
+barsPage.addBooleanSetting(
+	"MinimalBattlefieldUI",
+	::QoLCollection.Defaults.MinimalBattlefieldUI,
+	"Minimal Battlefield UI (Threat ! Only)",
+	"Hide all curved bars, icon columns, and turn dots next to characters on the battlefield. Instead, show only a red exclamation mark (!) next to allies who can be one-shot — or a yellow exclamation mark (!) if they can be two-shot — by enemies that can reach and attack them in one turn without breaking Zone of Control (including ranged attacks with at least 10% hit chance). Can also be toggled live from the HUD button column."
+).addAfterChangeCallback(onSettingChanged);
+
+barsPage.addBooleanSetting(
+	"ShowMovePreviewThreat",
+	::QoLCollection.Defaults.ShowMovePreviewThreat,
+	"Show Move-Preview Threat (!)",
+	"When previewing a move to a new tile, display a red (!) if the moving brother could be one-shot — or a yellow (!) if they could be two-shot — on that destination tile by enemies that can reach and attack it in one turn without breaking Zone of Control (including ranged attacks with >= 10% hit chance)."
+).addAfterChangeCallback(onSettingChanged);
+
+barsPage.addBooleanSetting(
+	"ShowCollateralMoveThreat",
+	::QoLCollection.Defaults.ShowCollateralMoveThreat,
+	"Show Collateral ZoC-Release Warnings on Move Preview",
+	"During a move preview, also flag other allied brothers with a ringed red/yellow (!) if stepping away drops your Zone of Control on an enemy that can now reach and 1-shot or 2-shot them."
+).addAfterChangeCallback(onSettingChanged);
+
+barsPage.addBooleanSetting(
+	"HighlightThreateningEnemies",
+	::QoLCollection.Defaults.HighlightThreateningEnemies,
+	"Highlight Threatening Enemies",
+	"While hovering a threatened brother or previewing a dangerous move tile, draw a subtle crimson/amber target reticle under the exact enemies responsible for the 1-shot or 2-shot threat."
 ).addAfterChangeCallback(onSettingChanged);
 
 barsPage.addBooleanSetting(
@@ -165,21 +210,30 @@ barsPage.addBooleanSetting(
 	"Display active combat status effect icons in a curved column along the outside of the armor bars."
 ).addAfterChangeCallback(onSettingChanged);
 
-// ============================================================================
-// Page 2: Turn Order Indicators
-// ============================================================================
-local turnOrderPage = ::QoLCollection.Mod.ModSettings.addPage("TurnOrder", "Turn Order Indicators");
+barsPage.addDivider("QoL_Divider_TurnNumbers");
+barsPage.addTitle("QoL_Title_TurnNumbers", "Turn Order Indicators");
 
-turnOrderPage.addTitle("QoL_Title_TurnNumbers", "Turn Order Numbers");
+barsPage.addBooleanSetting(
+	"TurnOrderShowBarDot",
+	::QoLCollection.Defaults.TurnOrderShowBarDot,
+	"Yellow Turn-Order Dot",
+	"Place a sliding yellow dot along the inner edge of each remaining unit's curved health bar (top = acting next, bottom = acting last this round)."
+).addAfterChangeCallback(onSettingChanged);
 
-turnOrderPage.addBooleanSetting(
+local hasStandaloneTurnOrder = ("Hooks" in ::getroottable()) && ::Hooks != null
+	&& (::Hooks.hasMod("mod_turn_order") || ::Hooks.hasMod("mod_turn_order_numbers"));
+local turnOrderDesc = "Display each character's turn order number centered above their curved health and armor bars, styled to match the Turn Order Numbers mod.";
+if (hasStandaloneTurnOrder)
+	turnOrderDesc += " Note: Standalone Turn Order Numbers mod detected — keep this off (or remove the standalone mod) to avoid duplicate numbers; QoL automatically suppresses overlapping persistent numbers when both are installed unless toggled via the HUD button.";
+
+barsPage.addBooleanSetting(
 	"ShowTurnOrderAboveMoraleBars",
 	::QoLCollection.Defaults.ShowTurnOrderAboveMoraleBars,
 	"Show Turn Order Numbers Above Bars",
-	"Display each character's turn order number centered above their curved health and armor bars, styled to match the Turn Order Numbers mod."
+	turnOrderDesc
 ).addAfterChangeCallback(onSettingChanged);
 
-turnOrderPage.addRangeSetting(
+barsPage.addRangeSetting(
 	"MoraleBarsTurnOrderScale",
 	::QoLCollection.Defaults.MoraleBarsTurnOrderScale,
 	0.4,
@@ -189,14 +243,24 @@ turnOrderPage.addRangeSetting(
 	"Font size multiplier for the turn order numbers displayed above the health and armor bars (0.8 = default)."
 ).addAfterChangeCallback(onSettingChanged);
 
-turnOrderPage.addDivider("QoL_Divider_NonNumericTurnOrder");
-turnOrderPage.addTitle("QoL_Title_NonNumericTurnOrder", "Bar Turn-Order Indicator");
+barsPage.addRangeSetting(
+	"MoraleBarsTurnOrderOffsetX",
+	::QoLCollection.Defaults.MoraleBarsTurnOrderOffsetX,
+	-60,
+	60,
+	2,
+	"Turn Order Number Horizontal Offset",
+	"Shift the turn order numbers left (negative) or right (positive) relative to the character center (0 = centered)."
+).addAfterChangeCallback(onSettingChanged);
 
-turnOrderPage.addBooleanSetting(
-	"TurnOrderShowBarDot",
-	::QoLCollection.Defaults.TurnOrderShowBarDot,
-	"Yellow Turn-Order Dot",
-	"Place a sliding yellow dot along the inner edge of each remaining unit's curved health bar (top = acting next, bottom = acting last this round)."
+barsPage.addRangeSetting(
+	"MoraleBarsTurnOrderOffsetY",
+	::QoLCollection.Defaults.MoraleBarsTurnOrderOffsetY,
+	-60,
+	60,
+	2,
+	"Turn Order Number Vertical Offset",
+	"Shift the turn order numbers down (negative) or up (positive) above the character (0 = default)."
 ).addAfterChangeCallback(onSettingChanged);
 
 // ============================================================================
@@ -220,14 +284,66 @@ hudPage.addBooleanSetting(
 	"Display clickable target portraits next to each usable targeted ability icon in the skill bar for one-click execution."
 ).addAfterChangeCallback(onSettingChanged);
 
+hudPage.addBooleanSetting(
+	"ShowActionListLethalSkull",
+	::QoLCollection.Defaults.ShowActionListLethalSkull,
+	"Show Lethal Skull Pip on Target Portraits",
+	"Display a small skull badge in the corner of skill-bar target portraits when an attack is likely (red-tinted) or guaranteed (gold glow) to kill the target on hit."
+).addAfterChangeCallback(onSettingChanged);
+
+hudPage.addBooleanSetting(
+	"AutoPrimeOnHover",
+	::QoLCollection.Defaults.AutoPrimeOnHover,
+	"Auto-Prime Skill on Mouseover (1-Click Attack)",
+	"Automatically prime the active character's first usable basic attack when mousing over an enemy so you can attack in one click, and prime the first usable self-targeting ability by index when mousing over the active character."
+).addAfterChangeCallback(onSettingChanged);
+
+hudPage.addBooleanSetting(
+	"EnableDockedBattleTooltips",
+	::QoLCollection.Defaults.EnableDockedBattleTooltips,
+	"Dock Battle Tooltips to Bottom-Right",
+	"Dock tactical character, tile, skill, and target tooltips to the right side of the screen (bottom-right, clear of the combat log and abilities) so tooltips never cover characters or skill bars."
+).addAfterChangeCallback(onSettingChanged);
+
+hudPage.addRangeSetting(
+	"DockedTooltipGraceMs",
+	::QoLCollection.Defaults.DockedTooltipGraceMs,
+	300,
+	3000,
+	100,
+	"Docked Battle Tooltip Grace Delay (ms)",
+	"How long a locked character or ability tooltip docked off to the side in battle stays open after moving your cursor off the character/ability, giving you time to move over and hover nested tooltips (1500 ms default)."
+);
+
+hudPage.addBooleanSetting(
+	"DimUnaffordableSkillsOnMove",
+	::QoLCollection.Defaults.DimUnaffordableSkillsOnMove,
+	"Dim Unaffordable Skills During Move Preview",
+	"While previewing a move to a destination tile, dim skills in the skill bar that will not have enough remaining Action Points or Fatigue (or cannot be fired from melee Zone of Control) after completing that move."
+).addAfterChangeCallback(onSettingChanged);
+
 hudPage.addDivider("QoL_Divider_HitChance");
 hudPage.addTitle("QoL_Title_HitChance", "Hit Chance & Damage Previews");
 
 hudPage.addBooleanSetting(
 	"EnableBaseHitchanceOverlay",
 	::QoLCollection.Defaults.EnableBaseHitchanceOverlay,
-	"Show Hit Chance % on Enemies",
-	"Display the active character's chance to hit targetable enemies over their morale flag (defaulting to the basic attack in slot 1, and updating on skill hover or selection)."
+	"Show QoL Hit Chance % on Characters",
+	"Display this mod's hit-chance percentage icons over characters (off by default so Reforged's or Hardened's built-in hit-chance numbers display natively). Curved bar HP and armor damage previews work independently of this option."
+).addAfterChangeCallback(onSettingChanged);
+
+hudPage.addBooleanSetting(
+	"ShowReforgedHitchanceDmgPct",
+	::QoLCollection.Defaults.ShowReforgedHitchanceDmgPct,
+	"Show Armor & HP Damage % on Reforged Hit-Chance Labels",
+	"Next to Reforged's hit-chance percentage on enemies, display stacked average % of remaining armor (top, silver-grey) and remaining health (bottom, red) destroyed on a hit to the most likely body part with that ability."
+).addAfterChangeCallback(onSettingChanged);
+
+hudPage.addBooleanSetting(
+	"ShowReforgedToBeHitDmgPct",
+	::QoLCollection.Defaults.ShowReforgedToBeHitDmgPct,
+	"Show Enemy Damage % & Lethal Skull on Reforged Incoming Hit-Chance",
+	"Next to Reforged's enemy-to-hit row (toBeHit), also display stacked expected % of your brother's remaining armor and health destroyed, plus a skull icon if that hit can one-shot your brother."
 ).addAfterChangeCallback(onSettingChanged);
 
 hudPage.addBooleanSetting(
@@ -276,6 +392,20 @@ visualsPage.addBooleanSetting(
 	::QoLCollection.Defaults.TintEndedTurnCharacters,
 	"Grey Tint Ended-Turn Characters",
 	"Slightly desaturate and dim characters on the tactical map after they have ended their turn for the round."
+).addAfterChangeCallback(onSettingChanged);
+
+visualsPage.addBooleanSetting(
+	"EnableFloatingDamageNumbers",
+	::QoLCollection.Defaults.EnableFloatingDamageNumbers,
+	"Floating Damage % Numbers",
+	"Float animated damage numbers off characters whenever an attack lands, showing the percentage of remaining armor (silver-grey) and remaining health (red, or skull on lethal hit) removed by that attack."
+).addAfterChangeCallback(onSettingChanged);
+
+visualsPage.addBooleanSetting(
+	"EnableFloatingStatusPopups",
+	::QoLCollection.Defaults.EnableFloatingStatusPopups,
+	"Floating Combat Event Popups (Break / Stun / Injury / Morale)",
+	"Float lightweight animated callouts off characters for key combat events: armor broken, injuries inflicted, morale drops/confident, and major debuffs (Stunned, Dazed, Staggered, Netted, Rooted, Disarmed, Poisoned, Asleep, Charmed)."
 ).addAfterChangeCallback(onSettingChanged);
 
 visualsPage.addDivider("QoL_Divider_StatusStrip");
@@ -327,7 +457,7 @@ statusVisPage.addBooleanSetting(
 	"EnableStatusVisuals",
 	::QoLCollection.Defaults.EnableStatusVisuals,
 	"Enable On-Character Status Visuals",
-	"Render persistent diegetic visual cues directly on characters for combat status effects that lack native map indicators (Staggered, Overwhelmed, Poison, Bleeding, Riposte, Indomitable, and more)."
+	"Render persistent diegetic visual cues directly on characters for combat status effects that lack native map indicators (Staggered, Overwhelmed, Poison, Riposte, Indomitable, and more)."
 ).addAfterChangeCallback(onSettingChanged);
 
 statusVisPage.addRangeSetting(
@@ -362,13 +492,6 @@ statusVisPage.addBooleanSetting(
 	::QoLCollection.Defaults.StatusVis_Poison,
 	"Poisoned (Goblin Haze & Spider Venom)",
 	"Show rising toxic yellow-green wisps for Goblin Poison and dripping dark-green venom droplets for Spider Poison."
-).addAfterChangeCallback(onSettingChanged);
-
-statusVisPage.addBooleanSetting(
-	"StatusVis_Bleeding",
-	::QoLCollection.Defaults.StatusVis_Bleeding,
-	"Bleeding (Falling Blood Drops)",
-	"Show animated falling crimson blood droplets on actively bleeding characters (scaled by bleed stacks)."
 ).addAfterChangeCallback(onSettingChanged);
 
 statusVisPage.addBooleanSetting(
@@ -488,3 +611,9 @@ statusVisPage.addBooleanSetting(
 	"Warded & Cursed (Ward Ring / Hex Wisps)",
 	"Show a pale-blue protective base ring for Warded and rising dark-violet hex wisps for Cursed."
 ).addAfterChangeCallback(onSettingChanged);
+
+// ============================================================================
+// Page 5: Unified Keybinds Manager (Rendered by qol_keybinds_ui.js)
+// ============================================================================
+local keybindsPage = ::QoLCollection.Mod.ModSettings.addPage("Keybinds", "Keybinds");
+keybindsPage.addTitle("QoL_Title_Keybinds", "Unified Keybinds Manager");

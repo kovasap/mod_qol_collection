@@ -456,7 +456,7 @@
 				origCharScreenShow.call(this, _data);
 				if (QoLCollection.ActiveStatsModule)
 				{
-					QoLCollection.ActiveStatsModule.qolScheduleProjectedStatsRefresh();
+					QoLCollection.ActiveStatsModule.qolUpdateProjectedStatsDisplay();
 				}
 			};
 		}
@@ -473,6 +473,35 @@
 				origCharScreenHide.call(this);
 			};
 		}
+
+		CharacterScreen.prototype.QoL_toggleStashPerksView = function ()
+		{
+			if (!this.mRightPanelModule || !this.mRightPanelModule.mHeaderModule)
+				return;
+
+			if (this.mDataSource && this.mDataSource.mIsPopupOpen)
+				return;
+			if (QoLCollection.ActiveBuildNotesModule && QoLCollection.ActiveBuildNotesModule.mIsFocused)
+				return;
+
+			var header = this.mRightPanelModule.mHeaderModule;
+			var perksBtn = header.mSwitchToPerksButton;
+			var invBtn = header.mSwitchToInventoryButton;
+			if (!perksBtn || !invBtn)
+				return;
+
+			var perksActive = perksBtn.hasClass('is-selected')
+				|| (this.mRightPanelModule.mPerksModule && this.mRightPanelModule.mPerksModule.mContainer && !this.mRightPanelModule.mPerksModule.mContainer.hasClass('display-none'));
+
+			if (perksActive)
+			{
+				header.selectInventoryPanel();
+			}
+			else
+			{
+				header.selectPerksPanel();
+			}
+		};
 	}
 
 	if (typeof CharacterScreenLeftPanelModule !== 'undefined' && CharacterScreenLeftPanelModule.prototype)
@@ -514,6 +543,36 @@
 
 	if (typeof CharacterScreenSkillsModule !== 'undefined' && CharacterScreenSkillsModule.prototype)
 	{
+		var origSkillsCreateDIV = CharacterScreenSkillsModule.prototype.createDIV;
+		CharacterScreenSkillsModule.prototype.createDIV = function (_parentDiv)
+		{
+			origSkillsCreateDIV.call(this, _parentDiv);
+
+			if (this.mActiveSkillsRow)
+				this.mActiveSkillsRow.addClass('qol-active-skills-row');
+			if (this.mPassiveSkillsRow)
+				this.mPassiveSkillsRow.addClass('qol-passive-skills-row');
+			if (this.mStatusEffectsRow)
+				this.mStatusEffectsRow.addClass('qol-status-effects-row');
+
+			if (this.mActiveSkillsRow && this.mActiveSkillsRow.length > 0)
+			{
+				this.mQoLSkillsSpacer = $('<div class="qol-skills-spacer"/>');
+				this.mActiveSkillsRow.after(this.mQoLSkillsSpacer);
+			}
+		};
+
+		var origSkillsDestroyDIV = CharacterScreenSkillsModule.prototype.destroyDIV;
+		CharacterScreenSkillsModule.prototype.destroyDIV = function ()
+		{
+			if (this.mQoLSkillsSpacer)
+			{
+				this.mQoLSkillsSpacer.remove();
+				this.mQoLSkillsSpacer = null;
+			}
+			origSkillsDestroyDIV.call(this);
+		};
+
 		var origSkillsOnBrotherSelected = CharacterScreenSkillsModule.prototype.onBrotherSelected;
 		CharacterScreenSkillsModule.prototype.onBrotherSelected = function (_dataSource, _brother)
 		{
@@ -530,6 +589,11 @@
 						rows[i].removeClass('qol-has-skills');
 				}
 			}
+
+			if (this.mListContainer && this.mListContainer.length > 0)
+			{
+				this.mListContainer.trigger('update', true);
+			}
 		};
 	}
 
@@ -541,40 +605,63 @@
 		CharacterScreenStatsModule.prototype.mQoLProjectedToggleContainer = null;
 		CharacterScreenStatsModule.prototype.mQoLProjectedToggleCheckbox = null;
 		CharacterScreenStatsModule.prototype.mQoLLastStatsData = null;
-		CharacterScreenStatsModule.prototype.mQoLProjRefreshTimers = null;
+		CharacterScreenStatsModule.prototype.mQoLProjByBrotherId = null;
+		CharacterScreenStatsModule.prototype.mQoLLastProjBrotherId = null;
+		CharacterScreenStatsModule.prototype.mQoLLastValidProjData = null;
 		CharacterScreenStatsModule.prototype.mQoLHasOwnProjToggle = false;
 
-		CharacterScreenStatsModule.prototype.qolClearProjectedRefreshTimers = function ()
+		CharacterScreenStatsModule.prototype.qolExtractProjectedData = function (_data)
 		{
-			if (this.mQoLProjRefreshTimers)
+			if (!_data)
+				return null;
+
+			var extracted = null;
+			for (var i = 0; i < LEVELABLE_STATS.length; ++i)
 			{
-				for (var i = 0; i < this.mQoLProjRefreshTimers.length; ++i)
+				var key = LEVELABLE_STATS[i].projKey;
+				if (_data[key] !== undefined && _data[key] !== null)
 				{
-					clearTimeout(this.mQoLProjRefreshTimers[i]);
+					if (extracted === null)
+						extracted = {};
+					extracted[key] = _data[key];
 				}
 			}
-			this.mQoLProjRefreshTimers = [];
+			return extracted;
 		};
 
-		CharacterScreenStatsModule.prototype.qolScheduleProjectedStatsRefresh = function ()
+		CharacterScreenStatsModule.prototype.qolEnsureProjectedRows = function ()
 		{
-			if (!this.mQoLHasOwnProjToggle)
+			if (!this.mQoLHasOwnProjToggle || (!this.mMiddleStatsRows && !this.mLeftStatsRows))
 				return;
 
-			var self = this;
-			this.qolClearProjectedRefreshTimers();
-			this.qolUpdateProjectedStatsDisplay();
-
-			var delays = [0, 50, 150];
-			for (var i = 0; i < delays.length; ++i)
+			for (var i = 0; i < LEVELABLE_STATS.length; ++i)
 			{
-				this.mQoLProjRefreshTimers.push(setTimeout(function ()
+				var entry = LEVELABLE_STATS[i];
+				var rowObj = findStatsRow(this, entry);
+				if (!rowObj || !rowObj.Progressbar || rowObj.Progressbar.length === 0)
+					continue;
+
+				var pb = rowObj.Progressbar;
+				var pbParent = pb.parent();
+				if (!pbParent || pbParent.length === 0)
+					continue;
+
+				pbParent.addClass('qol-proj-row');
+				pb.addClass('qol-proj-bar');
+
+				var labelEl = rowObj._qolProjLabel;
+				if (!labelEl || labelEl.length === 0 || labelEl.parent()[0] !== pbParent[0])
 				{
-					if (self.mQoLLastStatsData !== null)
+					labelEl = pbParent.children('.qol-projected-stat-value:first');
+					if (labelEl.length === 0)
 					{
-						self.qolUpdateProjectedStatsDisplay();
+						labelEl = $('<div class="qol-projected-stat-value text-font-normal"/>');
+						pbParent.append(labelEl);
 					}
-				}, delays[i]));
+					rowObj._qolProjLabel = labelEl;
+					rowObj._qolLastProjText = null;
+					rowObj._qolHasProjValue = false;
+				}
 			}
 		};
 
@@ -589,99 +676,82 @@
 			if (!this.mQoLHasOwnProjToggle || (!this.mMiddleStatsRows && !this.mLeftStatsRows))
 				return;
 
+			this.qolEnsureProjectedRows();
+
 			var show = !!QoLCollection.ShowEndgamePotential;
-			var data = this.mQoLLastStatsData;
+			if (this.mContainer && this.mContainer.length > 0)
+			{
+				this.mContainer.toggleClass('qol-show-projected', show);
+			}
+
+			var selectedBro = (this.mDataSource && typeof this.mDataSource.getSelectedBrother === 'function')
+				? this.mDataSource.getSelectedBrother()
+				: null;
+			var broId = (selectedBro && CharacterScreenIdentifier.Entity.Id in selectedBro)
+				? selectedBro[CharacterScreenIdentifier.Entity.Id]
+				: null;
+
+			var projData = this.qolExtractProjectedData(this.mQoLLastStatsData);
+			if (projData !== null)
+			{
+				if (!this.mQoLProjByBrotherId)
+					this.mQoLProjByBrotherId = {};
+				if (broId !== null)
+					this.mQoLProjByBrotherId[broId] = projData;
+				this.mQoLLastProjBrotherId = broId;
+				this.mQoLLastValidProjData = projData;
+			}
+			else if (broId !== null && this.mQoLProjByBrotherId && this.mQoLProjByBrotherId[broId])
+			{
+				// Preserve cached projected stats across transient/partial equip or preview updates
+				projData = this.mQoLProjByBrotherId[broId];
+			}
+			else if (this.mQoLLastValidProjData !== null && (broId === null || broId === this.mQoLLastProjBrotherId))
+			{
+				projData = this.mQoLLastValidProjData;
+			}
 
 			for (var i = 0; i < LEVELABLE_STATS.length; ++i)
 			{
 				var entry = LEVELABLE_STATS[i];
 				var rowObj = findStatsRow(this, entry);
-				if (!rowObj || !rowObj.Progressbar || rowObj.Progressbar.length === 0)
-					continue;
-
-				var pb = rowObj.Progressbar;
-				var pbParent = pb.parent();
-				if (!pbParent || pbParent.length === 0)
+				if (!rowObj || !rowObj._qolProjLabel || rowObj._qolProjLabel.length === 0)
 					continue;
 
 				var labelEl = rowObj._qolProjLabel;
-				if (!labelEl || labelEl.length === 0 || labelEl.parent()[0] !== pbParent[0])
+				var hasVal = (projData !== null && projData[entry.projKey] !== undefined && projData[entry.projKey] !== null);
+				if (hasVal)
 				{
-					labelEl = pbParent.children('.qol-projected-stat-value:first');
-					if (labelEl.length === 0)
+					var nextText = '' + projData[entry.projKey];
+					if (rowObj._qolLastProjText !== nextText)
 					{
-						labelEl = $('<div class="qol-projected-stat-value text-font-normal"/>');
-						labelEl.hide();
-						pbParent.append(labelEl);
+						rowObj._qolLastProjText = nextText;
+						if (labelEl[0])
+							labelEl[0].textContent = nextText;
+						else
+							labelEl.text(nextText);
 					}
-					rowObj._qolProjLabel = labelEl;
+					if (!rowObj._qolHasProjValue)
+					{
+						rowObj._qolHasProjValue = true;
+						labelEl.addClass('qol-has-value');
+					}
 				}
-
-				if (show && data && data[entry.projKey] !== undefined && data[entry.projKey] !== null)
+				else if (rowObj._qolHasProjValue)
 				{
-					var isVisible = pb.is(':visible') && pb.outerHeight() > 8;
-
-					if (isVisible && !pb.data('qol-orig-width'))
-					{
-						if (pb.hasClass('qol-proj-shrunk-bar'))
-						{
-							pb.css('width', '');
-							pb.removeClass('qol-proj-shrunk-bar');
-						}
-						var measuredW = pb.width();
-						if (measuredW > 40)
-						{
-							pb.data('qol-orig-width', measuredW);
-						}
-					}
-
-					if (pbParent.css('position') === 'static')
-					{
-						pbParent.css('position', 'relative');
-					}
-
-					pb.addClass('qol-proj-shrunk-bar');
-
-					var origW = pb.data('qol-orig-width');
-					if (isVisible && origW && origW > 40)
-					{
-						var reserveW = Math.max(30, Math.round(origW * 0.27));
-						var shrunkW = origW - reserveW;
-						pb.css('width', shrunkW + 'px');
-
-						var pos = pb.position();
-						var barH = pb.outerHeight();
-						labelEl.css({
-							top: (pos ? Math.round(pos.top) : 0) + 'px',
-							bottom: 'auto',
-							margin: '0',
-							left: ((pos ? Math.round(pos.left) : 0) + shrunkW + 2) + 'px',
-							width: (reserveW - 2) + 'px',
-							height: barH + 'px',
-							'line-height': barH + 'px'
-						});
-					}
-					else
-					{
-						pb.css('width', '');
-						labelEl.css({ top: '', bottom: '', margin: '', left: '', width: '', height: '', 'line-height': '' });
-					}
-
-					labelEl.text('' + data[entry.projKey]);
-					labelEl.show();
-				}
-				else
-				{
-					pb.css('width', '');
-					pb.removeClass('qol-proj-shrunk-bar');
-					labelEl.hide();
+					rowObj._qolHasProjValue = false;
+					rowObj._qolLastProjText = null;
+					labelEl.removeClass('qol-has-value');
 				}
 			}
 		};
 
 		CharacterScreenStatsModule.prototype.qolRefreshStatPriorityArrows = function (_statsData)
 		{
-			var prios = (_statsData && _statsData.qolStatPriorities) ? _statsData.qolStatPriorities : null;
+			if (!_statsData || _statsData.qolStatPriorities === undefined)
+				return;
+
+			var prios = _statsData.qolStatPriorities;
 			for (var i = 0; i < LEVELABLE_STATS.length; ++i)
 			{
 				var entry = LEVELABLE_STATS[i];
@@ -690,7 +760,11 @@
 					continue;
 
 				var p = (prios && typeof prios[entry.rowKey] === 'number') ? prios[entry.rowKey] : 0;
-				applyPriorityArrowVisual(rowObj._qolPrioArrow, p);
+				if (rowObj._qolLastPrio !== p)
+				{
+					rowObj._qolLastPrio = p;
+					applyPriorityArrowVisual(rowObj._qolPrioArrow, p);
+				}
 			}
 		};
 
@@ -703,6 +777,7 @@
 					var rowObj = findStatsRow(this, LEVELABLE_STATS[i]);
 					if (rowObj && rowObj._qolPrioArrow)
 					{
+						rowObj._qolLastPrio = _prio;
 						applyPriorityArrowVisual(rowObj._qolPrioArrow, _prio);
 					}
 					break;
@@ -831,6 +906,15 @@
 					elementId: 'character-screen.stats-module.QoLEndgamePotentialCheckbox'
 				});
 			}
+
+			this.mQoLProjByBrotherId = {};
+			this.mQoLLastProjBrotherId = null;
+			this.mQoLLastValidProjData = null;
+			this.qolEnsureProjectedRows();
+			if (this.mContainer && this.mContainer.length > 0)
+			{
+				this.mContainer.toggleClass('qol-show-projected', !!QoLCollection.ShowEndgamePotential);
+			}
 		};
 
 		var origStatsSetProgressbarValues = CharacterScreenStatsModule.prototype.setProgressbarValues;
@@ -839,7 +923,7 @@
 			this.mQoLLastStatsData = _data;
 			origStatsSetProgressbarValues.call(this, _data);
 			this.qolRefreshStatPriorityArrows(_data);
-			this.qolScheduleProjectedStatsRefresh();
+			this.qolUpdateProjectedStatsDisplay();
 		};
 
 		if (typeof CharacterScreenStatsModule.prototype.show === 'function')
@@ -848,7 +932,7 @@
 			CharacterScreenStatsModule.prototype.show = function ()
 			{
 				origStatsShow.call(this);
-				this.qolScheduleProjectedStatsRefresh();
+				this.qolUpdateProjectedStatsDisplay();
 			};
 		}
 
@@ -857,7 +941,6 @@
 			var origStatsDestroyDIV = CharacterScreenStatsModule.prototype.destroyDIV;
 			CharacterScreenStatsModule.prototype.destroyDIV = function ()
 			{
-				this.qolClearProjectedRefreshTimers();
 				if (QoLCollection.ActiveStatsModule === this)
 					QoLCollection.ActiveStatsModule = null;
 
@@ -869,7 +952,10 @@
 						if (rowObj.Row)
 							rowObj.Row.find('.l-stats-row-icon-column').off('.qolPrio');
 						rowObj._qolPrioArrow = null;
+						rowObj._qolLastPrio = null;
 						rowObj._qolProjLabel = null;
+						rowObj._qolLastProjText = null;
+						rowObj._qolHasProjValue = false;
 					}
 				}
 
@@ -882,6 +968,9 @@
 				}
 				this.mQoLProjectedToggleCheckbox = null;
 				this.mQoLLastStatsData = null;
+				this.mQoLProjByBrotherId = null;
+				this.mQoLLastProjBrotherId = null;
+				this.mQoLLastValidProjData = null;
 				this.mQoLHasOwnProjToggle = false;
 
 				origStatsDestroyDIV.call(this);

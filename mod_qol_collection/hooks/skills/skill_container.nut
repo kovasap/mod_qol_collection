@@ -1,4 +1,15 @@
 ::QoLCollection.HooksMod.hook("scripts/skills/skill_container", function(q) {
+	q.add = @(__original) { function add( _skill, _order = 0 )
+	{
+		__original(_skill, _order);
+		if (::Tactical.isActive() && _skill != null && ("FloatingDamage" in ::QoLCollection) && ::QoLCollection.FloatingDamage.isStatusEnabled())
+		{
+			local actor = this.getActor();
+			if (actor != null)
+				::QoLCollection.FloatingDamage.onSkillAdded(actor, _skill);
+		}
+	}}.add;
+
 	q.update = @(__original) { function update()
 	{
 		__original();

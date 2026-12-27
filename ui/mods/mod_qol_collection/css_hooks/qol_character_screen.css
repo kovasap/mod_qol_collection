@@ -95,9 +95,30 @@
 	position: absolute;
 }
 
+.character-screen-container .qol-middle-content-container .skills-module .l-list-container .aciSb_cnt
+{
+	height: 100%;
+}
+
 .character-screen-container .qol-middle-content-container .skills-module .l-list-container .scroll-container
 {
+	display: -webkit-flex;
+	display: flex;
+	-webkit-flex-direction: column;
+	flex-direction: column;
+	float: none;
+	min-height: 100%;
 	margin-top: 0;
+	box-sizing: border-box;
+}
+
+.character-screen-container .qol-middle-content-container .skills-module .qol-skills-spacer
+{
+	-webkit-flex: 1 1 auto;
+	flex: 1 1 auto;
+	min-height: 1.0rem;
+	width: 100%;
+	pointer-events: none;
 }
 
 .character-screen-container .qol-middle-content-container .skills-module .skills-row
@@ -105,19 +126,15 @@
 	width: 100%;
 	float: none;
 	overflow: hidden;
+	-webkit-flex-shrink: 0;
+	flex-shrink: 0;
 }
 
 .character-screen-container .qol-middle-content-container .skills-module .skills-row.qol-has-skills
 {
-	padding-bottom: 0.45rem;
-	margin-bottom: 0.45rem;
-	border-bottom: 1px solid rgba(117, 94, 61, 0.45);
-}
-
-.character-screen-container .qol-middle-content-container .skills-module .skills-row.qol-has-skills:last-child
-{
-	border-bottom: none;
+	padding-bottom: 0;
 	margin-bottom: 0;
+	border-bottom: none;
 }
 
 .character-screen-container .qol-middle-content-container .skills-module .l-skills-group-container
@@ -141,6 +158,14 @@
 	width: 4.0rem;
 	height: 4.0rem;
 	margin: 0 auto 0.25rem auto;
+}
+
+.character-screen-container .qol-middle-content-container .skills-module .qol-passive-skills-row .l-skills-group-container:last-child .l-skill-groups-container:last-child,
+.character-screen-container .qol-middle-content-container .skills-module .qol-passive-skills-row .l-skills-group-container:last-child .l-skill-groups-container:last-child > img:last-child,
+.character-screen-container .qol-middle-content-container .skills-module .qol-status-effects-row .l-skills-group-container:last-child .l-skill-groups-container:last-child,
+.character-screen-container .qol-middle-content-container .skills-module .qol-status-effects-row .l-skills-group-container:last-child .l-skill-groups-container:last-child > img:last-child
+{
+	margin-bottom: 0;
 }
 
 
@@ -362,28 +387,33 @@
 
 
 /* ===== 6. Endgame Potential Toggle & Projected Stat Labels ===== */
-.qol-proj-shrunk-bar
+/* Pure CSS layout: zero JS pixel measurement, zero setTimeout churn, and zero
+   width snapping/flicker when equipping weapons or animating progressbars. */
+.character-screen-container .stats-module.qol-show-projected .stats-progressbar-container.qol-proj-row .ui-control.progressbar.qol-proj-bar
 {
-	width: 9.2rem;
+	width: 73% !important;
+	background-size: 100% 100% !important;
 }
 
-.qol-proj-shrunk-bar,
-.qol-proj-shrunk-bar .normal-bar,
-.qol-proj-shrunk-bar .preview-bar
+.character-screen-container .stats-module.qol-show-projected .stats-progressbar-container.qol-proj-row .ui-control.progressbar.qol-proj-bar .normal-bar,
+.character-screen-container .stats-module.qol-show-projected .stats-progressbar-container.qol-proj-row .ui-control.progressbar.qol-proj-bar .preview-bar
 {
 	background-size: 100% 100% !important;
 }
 
-.qol-projected-stat-value
+.character-screen-container .stats-module .stats-progressbar-container.qol-proj-row .qol-projected-stat-value
 {
+	display: none;
 	position: absolute;
 	top: 0;
 	bottom: 0;
-	margin: auto 0;
-	left: 9.4rem;
-	width: 3.3rem;
+	left: 73%;
+	right: 0;
+	width: 27%;
 	height: 2.2rem;
 	line-height: 2.2rem;
+	padding-left: 0.2rem;
+	box-sizing: border-box;
 	text-align: center;
 	color: #e2c98d;
 	font-size: 1.35rem;
@@ -392,6 +422,12 @@
 	pointer-events: none;
 	overflow: hidden;
 	white-space: nowrap;
+	z-index: 5;
+}
+
+.character-screen-container .stats-module.qol-show-projected .stats-progressbar-container.qol-proj-row .qol-projected-stat-value.qol-has-value
+{
+	display: block;
 }
 
 .qol-allow-overflow

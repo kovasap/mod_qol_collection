@@ -168,6 +168,7 @@
 		local armorDmgPct = null;
 		local hpDmgPct = null;
 		local hpLethal = false;
+		local lethalState = 0; // 0 = non-lethal, 1 = likely/avg lethal, 2 = guaranteed lethal on hit
 		local killChance = null;
 		local avgDmg = 0;
 
@@ -202,6 +203,15 @@
 				hpDmgPct = useHead ? combatInfo.HeadRemHpPct : combatInfo.BodyRemHpPct;
 				avgDmg = rawRemHp;
 				killChance = combatInfo.Total;
+
+				if (::QoLCollection.getSetting("ShowActionListLethalSkull") == true)
+				{
+					local partGuaranteed = useHead ? combatInfo.HeadGuaranteedKills : combatInfo.BodyGuaranteedKills;
+					if (killChance >= 100 || partGuaranteed)
+						lethalState = 2;
+					else if (hpLethal || killChance >= 50)
+						lethalState = 1;
+				}
 			}
 		}
 
@@ -237,6 +247,7 @@
 			armorDmgPct = armorDmgPct,
 			hpDmgPct = hpDmgPct,
 			hpLethal = hpLethal,
+			lethalState = lethalState,
 			sortGroup = sortGroup,
 			sortPrimary = sortPrimary,
 			sortKill = killChance != null ? killChance : -1,
@@ -342,9 +353,8 @@
 	function buildDataKey( _activeEntity, _columns )
 	{
 		local opacity = ::QoLCollection.OneClick.getMenuOpacity();
-		local scale = ::QoLCollection.OneClick.getMenuScale();
-		local key = format("%.2f|%.2f|%i|%i|%i|%i",
-			opacity, scale,
+		local key = format("%.2f|%i|%i|%i|%i",
+			opacity,
 			_activeEntity.getID(), _activeEntity.getActionPoints(), _activeEntity.getFatigue(), _columns.len()
 		);
 
@@ -358,7 +368,8 @@
 					+ ":" + (t.statusChance == null ? "" : t.statusChance)
 					+ ":" + (t.armorDmgPct == null ? "" : t.armorDmgPct)
 					+ ":" + (t.hpDmgPct == null ? "" : t.hpDmgPct)
-					+ ":" + (t.hpLethal ? "K" : "");
+					+ ":" + (t.hpLethal ? "K" : "")
+					+ ":" + t.lethalState;
 			}
 		}
 		return key;
@@ -1058,6 +1069,8 @@
 		}
 
 		s.IsVisible = true;
+		s.IsListHovered = false;
+		s.HoveredRowKey = null;
 		s.LastDataKey = dataKey;
 		s.LastFocusKey = null;
 
@@ -1102,7 +1115,7 @@
 		{
 			if (s.IsVisible || s.IsPreviewActive)
 				this.clear();
-			else if (s.SelectedHoverKey == null && s.BlinkTargetIDs.len() > 0 && !::QoLCollection.OneClick.isClickPopupOpen())
+			else if (s.SelectedHoverKey == null && s.BlinkTargetIDs.len() > 0)
 				this.stopBlinking();
 			this.updateBlink();
 			return;

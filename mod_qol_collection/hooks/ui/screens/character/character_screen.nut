@@ -23,4 +23,13 @@
 
 		return ::QoLCollection.BuildNotes.setStatPriority(entity, _data[1], _data[2]);
 	};
+
+	q.QoL_toggleStashPerksView <- function()
+	{
+		if (this.m.JSHandle != null)
+		{
+			this.Tooltip.hide();
+			this.m.JSHandle.asyncCall("QoL_toggleStashPerksView", null);
+		}
+	};
 });

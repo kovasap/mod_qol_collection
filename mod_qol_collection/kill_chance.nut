@@ -6,6 +6,52 @@
 // Purely read-only (never mutates actor, skill, or item state).
 ::QoLCollection.KillChance <- {
 
+	// Returns the number of sequential strikes against the target per single use of _skill.
+	// Handles Vanilla/Reforged Three-Headed Flail (3 hits via Hail/Cascade), Hardened's
+	// HD_AttacksPerUse (default 2), Reforged's Flurry (NumAttacks split across adjacent enemies),
+	// and any modded skill setting DamageTooltipMaxMult >= 2.
+	function getMultiHitCount( _attacker, _skill, _properties )
+	{
+		local skillId = _skill.getID();
+		if (("m" in _skill) && _skill.m != null)
+		{
+			if ("HD_AttacksPerUse" in _skill.m && _skill.m.HD_AttacksPerUse != null)
+				return ::Math.max(1, ::Math.round(_skill.m.HD_AttacksPerUse).tointeger());
+
+			if (skillId == "actives.flurry" && ("NumAttacks" in _skill.m) && _skill.m.NumAttacks != null)
+			{
+				local totalHits = ::Math.max(1, ::Math.round(_skill.m.NumAttacks).tointeger());
+				local adjEnemies = 0;
+				local myTile = _attacker.getTile();
+				if (myTile != null)
+				{
+					local maxDiff = ("MaxLevelDifference" in _skill.m) ? _skill.m.MaxLevelDifference : 1;
+					for (local d = 0; d < 6; ++d)
+					{
+						if (!myTile.hasNextTile(d))
+							continue;
+						local nt = myTile.getNextTile(d);
+						if (nt != null && nt.IsOccupiedByActor && ::Math.abs(nt.Level - myTile.Level) <= maxDiff)
+						{
+							local e = nt.getEntity();
+							if (e != null && e.isAlive() && !e.isHiddenToPlayer() && !e.isAlliedWith(_attacker) && e.isAttackable())
+								++adjEnemies;
+						}
+					}
+				}
+				return ::Math.max(1, ::Math.round(totalHits.tofloat() / ::Math.max(1, adjEnemies).tofloat()).tointeger());
+			}
+		}
+
+		if (skillId == "actives.hail" || skillId == "actives.cascade")
+			return 3;
+
+		if ("DamageTooltipMaxMult" in _properties && _properties.DamageTooltipMaxMult != null && _properties.DamageTooltipMaxMult >= 1.99)
+			return ::Math.max(1, ::Math.round(_properties.DamageTooltipMaxMult).tointeger());
+
+		return 1;
+	}
+
 	function toPct( _prob )
 	{
 		if (_prob <= 0.0)
@@ -22,7 +68,7 @@
 	//   BodyArmorPct, BodyHpPct, BodyAvgKills,
 	//   HeadArmorPct, HeadHpPct, HeadAvgKills
 	// }
-	function calculate( _attacker, _skill, _target )
+	function calculate( _attacker, _skill, _target, _calcTwoHit = false )
 	{
 		if (_attacker == null || _skill == null || _target == null)
 			return null;
@@ -173,6 +219,7 @@
 			curHpPct = 1;
 
 		local isSplitMan = (skillId == "actives.split_man");
+		local numHits = isSplitMan ? 1 : this.getMultiHitCount(_attacker, _skill, p);
 
 		local evalBodyPart = function( _bodyPart, _isSplitBonus = false )
 		{
@@ -182,8 +229,62 @@
 			local hasArmor = (actualArmor > 0 && armorMax > 0);
 			local curArmorPct = hasArmor ? ::Math.clamp(::Math.round((actualArmor.tofloat() / armorMax.tofloat()) * 100.0), 1, 100) : 0;
 
+			local partAtkMult = _isSplitBonus ? 0.5 : atkDmgMult;
+			local partDistBonus = _isSplitBonus ? 0.0 : distBonus;
+			local partMinFloor = _isSplitBonus ? 0 : minFloor;
+			local bodyDamageMult = (_isSplitBonus || hasSteelBrow) ? 1.0 : p.DamageAgainstMult[_bodyPart];
+			local defDmgMult = dBase.DamageReceivedTotalMult * (isRanged ? dBase.DamageReceivedRangedMult : dBase.DamageReceivedMeleeMult);
+			if (isBody)
+				defDmgMult *= (isRanged ? bodyRangedMultBonus : bodyMeleeMultBonus);
+
+			local defDirectMult = dBase.DamageReceivedDirectMult * (isBody ? bodyDirectMultBonus : 1.0);
+			local defRegMult = dBase.DamageReceivedRegularMult * defDmgMult;
+			local defArmMult = dBase.DamageReceivedArmorMult * defDmgMult;
+			local regReduction = dBase.DamageRegularReduction;
+			local armReduction = dBase.DamageArmorReduction;
+			local startArmor = directFrac < 1.0 ? (dBase.Armor[_bodyPart] * dBase.ArmorMult[_bodyPart]) : 0.0;
+
+			local calcSeqMaxHp = function( _hits, _skipFirstForBonePlating = false )
+			{
+				local curArm = startArmor;
+				local totalHp = 0;
+				for (local h = 0; h < _hits; ++h)
+				{
+					if (_skipFirstForBonePlating && h == 0)
+						continue;
+					local hitArmDmg = 0.0;
+					if (directFrac < 1.0 && curArm > 0.0)
+					{
+						local bArm = maxRoll * armMult + partDistBonus;
+						if (bArm < 0.0) bArm = 0.0;
+						local eArm = (bArm * partAtkMult - armReduction) * defArmMult;
+						if (eArm > 0.0)
+							hitArmDmg = ::Math.minf(curArm, eArm);
+					}
+					curArm -= hitArmDmg;
+
+					local bReg = maxRoll * regMult + partDistBonus;
+					if (bReg < 0.0) bReg = 0.0;
+					local eReg = (bReg * partAtkMult - regReduction) * defRegMult;
+
+					local hpD = eReg * directFrac * defDirectMult - curArm * mitMult;
+					if (hpD < 0.0) hpD = 0.0;
+					if (curArm <= 0.0 || directFrac >= 1.0)
+					{
+						local ov = eReg * ::Math.maxf(0.0, 1.0 - directFrac * defDirectMult) - hitArmDmg;
+						if (ov > 0.0) hpD += ov;
+					}
+					hpD = hpD * bodyDamageMult;
+					local rnd = ::Math.round(hpD);
+					local fin = rnd > partMinFloor ? rnd : partMinFloor;
+					if (fin > 0) totalHp += fin;
+				}
+				return totalHp;
+			};
+
 			if (isBody && bodyBlockedByBonePlating)
 			{
+				local bpTwoHit = _calcTwoHit ? calcSeqMaxHp(numHits * 2, true) : 0;
 				return {
 					KillProb = 0.0,
 					HasArmor = hasArmor,
@@ -207,31 +308,13 @@
 					AvgHpDmg = 0.0,
 					MinHpDmg = 0,
 					MaxHpDmg = 0,
+					TwoHitMaxHpDmg = bpTwoHit,
 					AvgKills = false,
 					GuaranteedKills = false,
 					CalcDamage = null,
 					HasStartArmor = false
 				};
 			}
-
-			// Split Man's bonus secondary hit on the opposite body part uses:
-			//   damageRegular = rand(min, max) * DamageRegularMult * 0.5
-			//   damageArmor   = rand(min, max) * DamageArmorMult * 0.5
-			//   BodyDamageMult = 1.0, DamageMinimum = 0 (see scripts/skills/actives/split_man.nut)
-			local partAtkMult = _isSplitBonus ? 0.5 : atkDmgMult;
-			local partDistBonus = _isSplitBonus ? 0.0 : distBonus;
-			local partMinFloor = _isSplitBonus ? 0 : minFloor;
-			local bodyDamageMult = (_isSplitBonus || hasSteelBrow) ? 1.0 : p.DamageAgainstMult[_bodyPart];
-			local defDmgMult = dBase.DamageReceivedTotalMult * (isRanged ? dBase.DamageReceivedRangedMult : dBase.DamageReceivedMeleeMult);
-			if (isBody)
-				defDmgMult *= (isRanged ? bodyRangedMultBonus : bodyMeleeMultBonus);
-
-			local defDirectMult = dBase.DamageReceivedDirectMult * (isBody ? bodyDirectMultBonus : 1.0);
-			local defRegMult = dBase.DamageReceivedRegularMult * defDmgMult;
-			local defArmMult = dBase.DamageReceivedArmorMult * defDmgMult;
-			local regReduction = dBase.DamageRegularReduction;
-			local armReduction = dBase.DamageArmorReduction;
-			local startArmor = directFrac < 1.0 ? (dBase.Armor[_bodyPart] * dBase.ArmorMult[_bodyPart]) : 0.0;
 
 			local calcArmorDmg = function( _rArm )
 			{
@@ -269,6 +352,156 @@
 				local finalDmg = rounded > partMinFloor ? rounded : partMinFloor;
 				return finalDmg > 0 ? finalDmg : 0;
 			};
+
+			// Multi-hit sequential simulation (e.g., Three-Headed Flail Hail/Cascade, Hardened HD_AttacksPerUse, Flurry):
+			// Runs `numHits` sequential strikes with live armor degradation between hits so armor stripping
+			// and subsequent HP bleed-through are accurately previewed on curved bars and tooltips.
+			if (!_isSplitBonus && numHits > 1)
+			{
+				local simSequential = function( _rReg, _rArm )
+				{
+					local curArm = startArmor;
+					local totalArmDmg = 0.0;
+					local totalHpDmg = 0;
+
+					for (local h = 0; h < numHits; ++h)
+					{
+						local hitArmDmg = 0.0;
+						if (directFrac < 1.0 && curArm > 0.0)
+						{
+							local baseArm = _rArm * armMult + partDistBonus;
+							if (baseArm < 0.0) baseArm = 0.0;
+							local effArm = (baseArm * partAtkMult - armReduction) * defArmMult;
+							if (effArm > 0.0)
+								hitArmDmg = ::Math.minf(curArm, effArm);
+						}
+						curArm -= hitArmDmg;
+						totalArmDmg += hitArmDmg;
+
+						local baseReg = _rReg * regMult + partDistBonus;
+						if (baseReg < 0.0) baseReg = 0.0;
+						local effReg = (baseReg * partAtkMult - regReduction) * defRegMult;
+
+						local hpDmg = effReg * directFrac * defDirectMult - curArm * mitMult;
+						if (hpDmg < 0.0) hpDmg = 0.0;
+
+						if (curArm <= 0.0 || directFrac >= 1.0)
+						{
+							local overflow = effReg * ::Math.maxf(0.0, 1.0 - directFrac * defDirectMult) - hitArmDmg;
+							if (overflow > 0.0)
+								hpDmg += overflow;
+						}
+
+						hpDmg = hpDmg * bodyDamageMult;
+						local rounded = ::Math.round(hpDmg);
+						local finalDmg = rounded > partMinFloor ? rounded : partMinFloor;
+						if (finalDmg > 0)
+							totalHpDmg += finalDmg;
+					}
+
+					return { armDmg = totalArmDmg, hpDmg = totalHpDmg };
+				};
+
+				local samples = (n <= 11) ? n : 11;
+				local step = samples > 1 ? (maxRoll - minRoll).tofloat() / (samples - 1).tofloat() : 0.0;
+				local sumArm = 0.0;
+				local sumHp = 0.0;
+				local kills = 0;
+				local totalSamples = 0;
+
+				if (startArmor <= 0.0 || directFrac >= 1.0)
+				{
+					for (local i = 0; i < samples; ++i)
+					{
+						local r = minRoll + step * i;
+						local res = simSequential(r, minRoll);
+						sumArm += res.armDmg;
+						sumHp += res.hpDmg;
+						if (isLethalAllowed && res.hpDmg >= targetHP)
+							++kills;
+						++totalSamples;
+					}
+				}
+				else
+				{
+					for (local i = 0; i < samples; ++i)
+					{
+						local rReg = minRoll + step * i;
+						for (local j = 0; j < samples; ++j)
+						{
+							local rArm = minRoll + step * j;
+							local res = simSequential(rReg, rArm);
+							sumArm += res.armDmg;
+							sumHp += res.hpDmg;
+							if (isLethalAllowed && res.hpDmg >= targetHP)
+								++kills;
+							++totalSamples;
+						}
+					}
+				}
+
+				local avgArmorDmg = totalSamples > 0 ? (sumArm / totalSamples.tofloat()) : 0.0;
+				local avgHpDmg = totalSamples > 0 ? (sumHp / totalSamples.tofloat()) : 0.0;
+				local killProb = (isLethalAllowed && totalSamples > 0) ? (kills.tofloat() / totalSamples.tofloat()) : 0.0;
+
+				local minRes = simSequential(minRoll, minRoll);
+				local maxRes = simSequential(maxRoll, maxRoll);
+				local minArmorDmg = minRes.armDmg;
+				local maxArmorDmg = maxRes.armDmg;
+				local minHpDmg = minRes.hpDmg;
+				local maxHpDmg = maxRes.hpDmg;
+
+				local minArmorPct = armorMax > 0 ? ::Math.clamp(::Math.round((minArmorDmg / armorMax.tofloat()) * 100.0), 0, 100) : 0;
+				local maxArmorPct = armorMax > 0 ? ::Math.clamp(::Math.round((maxArmorDmg / armorMax.tofloat()) * 100.0), 0, 100) : 0;
+				local armorPct = armorMax > 0 ? ::Math.clamp(::Math.round((avgArmorDmg / armorMax.tofloat()) * 100.0), 0, 100) : 0;
+				local armorErr = ::Math.max(0, ::Math.round((maxArmorPct - minArmorPct) / 2.0));
+				local minRemArmorPct = actualArmor > 0 ? ::Math.clamp(::Math.round((minArmorDmg / actualArmor.tofloat()) * 100.0), 0, 100) : 0;
+				local maxRemArmorPct = actualArmor > 0 ? ::Math.clamp(::Math.round((maxArmorDmg / actualArmor.tofloat()) * 100.0), 0, 100) : 0;
+				local remArmorPct = actualArmor > 0 ? ::Math.clamp(::Math.round((avgArmorDmg / actualArmor.tofloat()) * 100.0), 0, 100) : 0;
+				local remArmorErr = ::Math.max(0, ::Math.round((maxRemArmorPct - minRemArmorPct) / 2.0));
+
+				local minHpPct = targetHPMax > 0 ? ::Math.max(0, ::Math.round((minHpDmg.tofloat() / targetHPMax.tofloat()) * 100.0)) : 0;
+				local maxHpPct = targetHPMax > 0 ? ::Math.max(0, ::Math.round((maxHpDmg.tofloat() / targetHPMax.tofloat()) * 100.0)) : 0;
+				local hpPct = targetHPMax > 0 ? ::Math.max(0, ::Math.round((avgHpDmg / targetHPMax.tofloat()) * 100.0)) : 0;
+				local hpErr = ::Math.max(0, ::Math.round((maxHpPct - minHpPct) / 2.0));
+				local minRemHpPct = targetHP > 0 ? ::Math.max(0, ::Math.round((minHpDmg.tofloat() / targetHP.tofloat()) * 100.0)) : 0;
+				local maxRemHpPct = targetHP > 0 ? ::Math.max(0, ::Math.round((maxHpDmg.tofloat() / targetHP.tofloat()) * 100.0)) : 0;
+				local rawRemHpPct = targetHP > 0 ? ::Math.max(0, ::Math.round((avgHpDmg / targetHP.tofloat()) * 100.0)) : 0;
+				local remHpPct = ::Math.clamp(rawRemHpPct, 0, 100);
+				local remHpErr = ::Math.max(0, ::Math.round((maxRemHpPct - minRemHpPct) / 2.0));
+				local avgKills = isLethalAllowed && (avgHpDmg >= targetHP);
+				local guaranteedKills = isLethalAllowed && ((rawRemHpPct - remHpErr) >= 100);
+
+				return {
+					KillProb = killProb,
+					HasArmor = hasArmor,
+					ActualArmor = actualArmor,
+					AvgArmorDmg = avgArmorDmg,
+					CurArmorPct = curArmorPct,
+					ArmorPct = armorPct,
+					ArmorErr = armorErr,
+					RemArmorPct = remArmorPct,
+					RemArmorErr = remArmorErr,
+					SecHasArmor = false,
+					SecAvgArmorDmg = 0.0,
+					SecArmorPct = 0,
+					SecRemArmorPct = 0,
+					CombinedRemArmorPct = remArmorPct,
+					HpPct = hpPct,
+					HpErr = hpErr,
+					RemHpPct = remHpPct,
+					RawRemHpPct = rawRemHpPct,
+					RemHpErr = remHpErr,
+					AvgHpDmg = avgHpDmg,
+					MinHpDmg = minHpDmg,
+					MaxHpDmg = maxHpDmg,
+					TwoHitMaxHpDmg = _calcTwoHit ? calcSeqMaxHp(numHits * 2, false) : 0,
+					AvgKills = avgKills,
+					GuaranteedKills = guaranteedKills,
+					CalcDamage = calcDamage,
+					HasStartArmor = (startArmor > 0.0 && directFrac < 1.0)
+				};
+			}
 
 			// 1. Exact average armor damage (1D O(n) sum)
 			local avgArmorDmg = 0.0;
@@ -412,6 +645,7 @@
 				AvgHpDmg = avgHpDmg,
 				MinHpDmg = minHpDmg,
 				MaxHpDmg = maxHpDmg,
+				TwoHitMaxHpDmg = _calcTwoHit ? calcSeqMaxHp(2, false) : 0,
 				AvgKills = avgKills,
 				GuaranteedKills = guaranteedKills,
 				CalcDamage = calcDamage,
@@ -523,6 +757,8 @@
 				RawRemHpPct = rawRemHpPct,
 				RemHpErr = remHpErr,
 				AvgHpDmg = avgHpDmg,
+				MaxHpDmg = maxHpDmg,
+				TwoHitMaxHpDmg = _pri.TwoHitMaxHpDmg + _sec.TwoHitMaxHpDmg,
 				AvgKills = avgKills,
 				GuaranteedKills = guaranteedKills
 			};
@@ -533,7 +769,7 @@
 			CurArmorPct = 0, ArmorPct = 0, ArmorErr = 0, RemArmorPct = 0, RemArmorErr = 0,
 			SecHasArmor = false, SecAvgArmorDmg = 0.0, SecArmorPct = 0, SecRemArmorPct = 0, CombinedRemArmorPct = 0,
 			HpPct = 0, HpErr = 0, RemHpPct = 0, RawRemHpPct = 0, RemHpErr = 0,
-			AvgHpDmg = 0.0, MinHpDmg = 0, MaxHpDmg = 0, AvgKills = false, GuaranteedKills = false,
+			AvgHpDmg = 0.0, MinHpDmg = 0, MaxHpDmg = 0, TwoHitMaxHpDmg = 0, AvgKills = false, GuaranteedKills = false,
 			CalcDamage = null, HasStartArmor = false
 		};
 		local bodyRes = bodyChance > 0 ? evalBodyPart(::Const.BodyPart.Body, false) : emptyPart;
@@ -580,6 +816,8 @@
 			BodyRawRemHpPct = bodyRes.RawRemHpPct,
 			BodyRemHpErr = bodyRes.RemHpErr,
 			BodyAvgHpDmg = bodyRes.AvgHpDmg,
+			BodyMaxHpDmg = bodyRes.MaxHpDmg,
+			BodyTwoHitMaxHpDmg = bodyRes.TwoHitMaxHpDmg,
 			BodyAvgKills = bodyRes.AvgKills,
 			BodyGuaranteedKills = bodyRes.GuaranteedKills,
 			HeadHasArmor = headRes.HasArmor,
@@ -600,6 +838,8 @@
 			HeadRawRemHpPct = headRes.RawRemHpPct,
 			HeadRemHpErr = headRes.RemHpErr,
 			HeadAvgHpDmg = headRes.AvgHpDmg,
+			HeadMaxHpDmg = headRes.MaxHpDmg,
+			HeadTwoHitMaxHpDmg = headRes.TwoHitMaxHpDmg,
 			HeadAvgKills = headRes.AvgKills,
 			HeadGuaranteedKills = headRes.GuaranteedKills
 		};

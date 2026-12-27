@@ -1,0 +1,475 @@
+/* Rich Unified Keybinds Manager Table (Coherent-safe CSS: no CSS custom properties, no flex gap) */
+
+.msu-settings-screen .dialog .content .l-page-container .scroll-container > .qol-kb-panel
+{
+	width: 72.4rem;
+	margin: 0.2rem 0.6rem 0.2rem 0.6rem;
+	float: none;
+	display: block;
+	box-sizing: border-box;
+	font-family: 'FreeUniversal-Regular', Arial, Helvetica, sans-serif;
+	color: #e6d8be;
+}
+
+/* Top Toolbar */
+.qol-kb-panel .qol-kb-toolbar
+{
+	width: 100%;
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	margin-bottom: 0.45rem;
+	box-sizing: border-box;
+}
+
+.qol-kb-panel .qol-kb-filters
+{
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+}
+
+.qol-kb-panel .qol-kb-tab
+{
+	margin-right: 0.3rem;
+	margin-bottom: 0.2rem;
+	padding: 0.28rem 0.62rem;
+	background-color: rgba(24, 18, 13, 0.92);
+	border: 1px solid #594632;
+	border-radius: 0.2rem;
+	color: #cbb896;
+	font-family: 'FreeUniversal-Regular', Arial, Helvetica, sans-serif;
+	font-size: 1.15rem;
+	cursor: pointer;
+	outline: none;
+}
+
+.qol-kb-panel .qol-kb-tab:hover
+{
+	border-color: #b58d4b;
+	color: #f4e7c8;
+	background-color: rgba(44, 33, 22, 0.96);
+}
+
+.qol-kb-panel .qol-kb-tab.is-active
+{
+	background-color: rgba(84, 58, 28, 0.96);
+	border-color: #e0b35c;
+	color: #fff3d1;
+	font-weight: 700;
+}
+
+.qol-kb-panel .qol-kb-toolbar-right
+{
+	display: flex;
+	align-items: center;
+	flex-shrink: 0;
+}
+
+.qol-kb-panel .qol-kb-search
+{
+	width: 14.5rem;
+	height: 2.4rem;
+	padding: 0.15rem 0.55rem;
+	margin-right: 0.45rem;
+	background-color: rgba(14, 10, 7, 0.95);
+	border: 1px solid #665038;
+	border-radius: 0.2rem;
+	color: #f0e3c6;
+	font-family: 'FreeUniversal-Regular', Arial, Helvetica, sans-serif;
+	font-size: 1.18rem;
+	box-sizing: border-box;
+	outline: none;
+}
+
+.qol-kb-panel .qol-kb-search:focus
+{
+	border-color: #e0b35c;
+}
+
+.qol-kb-panel .qol-kb-btn
+{
+	height: 2.4rem;
+	padding: 0.2rem 0.8rem;
+	background-color: rgba(54, 39, 23, 0.96);
+	border: 1px solid #9c7944;
+	border-radius: 0.2rem;
+	color: #f2dfb8;
+	font-family: 'FreeUniversal-Regular', Arial, Helvetica, sans-serif;
+	font-size: 1.15rem;
+	font-weight: 700;
+	cursor: pointer;
+	outline: none;
+	white-space: nowrap;
+}
+
+.qol-kb-panel .qol-kb-btn:hover
+{
+	background-color: rgba(82, 58, 30, 0.98);
+	border-color: #e5bb63;
+	color: #fff8e2;
+}
+
+/* Status / Capture Banner */
+.qol-kb-panel .qol-kb-status
+{
+	width: 100%;
+	padding: 0.35rem 0.7rem;
+	margin-bottom: 0.45rem;
+	box-sizing: border-box;
+	background-color: rgba(20, 15, 11, 0.88);
+	border: 1px solid #4a3a29;
+	border-radius: 0.2rem;
+	color: #bfa985;
+	font-size: 1.12rem;
+	line-height: 1.45rem;
+}
+
+.qol-kb-panel .qol-kb-status.is-listening
+{
+	background-color: rgba(76, 52, 16, 0.95);
+	border-color: #f2c65a;
+	color: #fff3c7;
+	font-weight: 700;
+}
+
+.qol-kb-panel .qol-kb-status.is-error
+{
+	background-color: rgba(72, 22, 18, 0.95);
+	border-color: #d9534f;
+	color: #ffd5d2;
+}
+
+/* Sticky Table Column Header */
+.qol-kb-panel .qol-kb-table-head
+{
+	width: 100%;
+	display: flex;
+	align-items: center;
+	box-sizing: border-box;
+	padding: 0.45rem 1.8rem 0.45rem 0.75rem;
+	background-color: rgba(34, 24, 16, 0.98);
+	border: 1px solid #755b3a;
+	border-bottom: 2px solid #9e7b47;
+	color: #f2d493;
+	font-size: 1.25rem;
+	font-weight: 700;
+	text-shadow: 1px 1px 0 #000000;
+}
+
+/* Scrollable Table Body */
+.qol-kb-panel .qol-kb-table-scroll
+{
+	width: 100%;
+	height: 36.8rem;
+	overflow-y: auto;
+	overflow-x: hidden;
+	box-sizing: border-box;
+	background-color: rgba(16, 12, 9, 0.92);
+	border-left: 1px solid #594632;
+	border-right: 1px solid #594632;
+	border-bottom: 1px solid #594632;
+}
+
+.qol-kb-panel .qol-kb-table-scroll::-webkit-scrollbar
+{
+	width: 1.1rem;
+}
+
+.qol-kb-panel .qol-kb-table-scroll::-webkit-scrollbar-track
+{
+	background-color: rgba(18, 13, 9, 0.95);
+	border-left: 1px solid #3f3123;
+}
+
+.qol-kb-panel .qol-kb-table-scroll::-webkit-scrollbar-thumb
+{
+	background-color: #6b5235;
+	border: 1px solid #9e7b47;
+	border-radius: 0.15rem;
+}
+
+.qol-kb-panel .qol-kb-section-row
+{
+	width: 100%;
+	box-sizing: border-box;
+	padding: 0.35rem 0.75rem;
+	background-color: rgba(45, 33, 21, 0.96);
+	border-top: 1px solid #614b32;
+	border-bottom: 1px solid #614b32;
+	color: #e6bf73;
+	font-size: 1.16rem;
+	font-weight: 700;
+	letter-spacing: 0.02em;
+	text-shadow: 1px 1px 0 #000000;
+}
+
+.qol-kb-panel .qol-kb-row
+{
+	width: 100%;
+	display: flex;
+	align-items: center;
+	box-sizing: border-box;
+	padding: 0.3rem 0.55rem 0.3rem 0.75rem;
+	border-bottom: 1px solid rgba(78, 60, 40, 0.45);
+	background-color: rgba(22, 16, 12, 0.85);
+}
+
+.qol-kb-panel .qol-kb-row.is-alt
+{
+	background-color: rgba(29, 22, 16, 0.85);
+}
+
+.qol-kb-panel .qol-kb-row:hover
+{
+	background-color: rgba(48, 36, 24, 0.92);
+}
+
+/* Columns */
+.qol-kb-panel .qol-kb-col-action
+{
+	width: 45%;
+	padding-right: 0.6rem;
+	box-sizing: border-box;
+	display: flex;
+	align-items: center;
+	flex-wrap: wrap;
+	overflow: hidden;
+}
+
+.qol-kb-panel .qol-kb-col-bind
+{
+	width: 22.5%;
+	padding-right: 0.45rem;
+	box-sizing: border-box;
+}
+
+.qol-kb-panel .qol-kb-col-ctrl
+{
+	width: 10%;
+	display: flex;
+	align-items: center;
+	justify-content: flex-end;
+	box-sizing: border-box;
+}
+
+.qol-kb-panel .qol-kb-action-name
+{
+	font-size: 1.24rem;
+	color: #efe2c8;
+	text-shadow: 1px 1px 0 rgba(0, 0, 0, 0.85);
+	margin-right: 0.4rem;
+}
+
+.qol-kb-panel .qol-kb-badge
+{
+	display: inline-block;
+	padding: 0.05rem 0.38rem;
+	margin-right: 0.25rem;
+	border-radius: 0.18rem;
+	background-color: rgba(66, 52, 36, 0.9);
+	border: 1px solid #755b3c;
+	color: #cbb792;
+	font-size: 0.94rem;
+	line-height: 1.2rem;
+}
+
+.qol-kb-panel .qol-kb-badge-override
+{
+	background-color: rgba(26, 52, 74, 0.92);
+	border-color: #4f88b5;
+	color: #b7dcfa;
+}
+
+.qol-kb-panel .qol-kb-badge-js
+{
+	background-color: rgba(68, 42, 66, 0.9);
+	border-color: #9e6b99;
+	color: #e6c5e3;
+}
+
+/* Bind Keycap Buttons */
+.qol-kb-panel .qol-kb-bind-btn
+{
+	position: relative;
+	width: 100%;
+	height: 2.55rem;
+	padding: 0 1.85rem 0 0.55rem;
+	box-sizing: border-box;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	background-color: rgba(34, 26, 18, 0.96);
+	border: 1px solid #7a5f3e;
+	border-radius: 0.22rem;
+	color: #f6e7c6;
+	font-size: 1.18rem;
+	font-weight: 700;
+	cursor: pointer;
+	overflow: hidden;
+	white-space: nowrap;
+	text-overflow: ellipsis;
+}
+
+.qol-kb-panel .qol-kb-bind-btn:hover
+{
+	background-color: rgba(54, 41, 26, 0.98);
+	border-color: #d6a756;
+	color: #ffffff;
+}
+
+.qol-kb-panel .qol-kb-bind-btn.is-empty
+{
+	padding-right: 0.55rem;
+	background-color: rgba(18, 13, 10, 0.85);
+	border-color: #453626;
+	color: #6e5f4b;
+	font-weight: 400;
+}
+
+.qol-kb-panel .qol-kb-bind-btn.is-empty:hover
+{
+	border-color: #9c7a48;
+	color: #bfa985;
+}
+
+.qol-kb-panel .qol-kb-bind-btn.is-listening
+{
+	padding-right: 0.55rem;
+	background-color: rgba(102, 70, 18, 0.98);
+	border-color: #ffdb6e;
+	color: #fff8d6;
+	box-shadow: 0 0 0.45rem rgba(255, 212, 92, 0.7);
+}
+
+.qol-kb-panel .qol-kb-bind-btn.is-override
+{
+	border-color: #5ea3d9;
+	box-shadow: inset 0 0 0.35rem rgba(94, 163, 217, 0.35);
+}
+
+.qol-kb-panel .qol-kb-bind-btn.is-conflict
+{
+	border-color: #e39b36;
+	box-shadow: inset 0 0 0.35rem rgba(227, 155, 54, 0.42);
+}
+
+.qol-kb-panel .qol-kb-bind-text
+{
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	pointer-events: none;
+}
+
+.qol-kb-panel .qol-kb-clear
+{
+	position: absolute;
+	right: 0.25rem;
+	top: 50%;
+	width: 1.55rem;
+	height: 1.55rem;
+	margin-top: -0.78rem;
+	line-height: 1.48rem;
+	text-align: center;
+	border-radius: 0.16rem;
+	color: #a89070;
+	font-size: 1.25rem;
+	font-weight: 700;
+	cursor: pointer;
+}
+
+.qol-kb-panel .qol-kb-clear:hover
+{
+	background-color: rgba(160, 42, 36, 0.9);
+	color: #ffffff;
+}
+
+/* Row Reset & Remove Icon Buttons */
+.qol-kb-panel .qol-kb-icon-btn
+{
+	width: 2.35rem;
+	height: 2.35rem;
+	margin-left: 0.25rem;
+	padding: 0;
+	background-color: rgba(28, 21, 15, 0.9);
+	border: 1px solid #4e3d2b;
+	border-radius: 0.2rem;
+	color: #8c785c;
+	font-size: 1.35rem;
+	line-height: 2.1rem;
+	text-align: center;
+	cursor: pointer;
+	outline: none;
+}
+
+.qol-kb-panel .qol-kb-icon-btn:hover
+{
+	border-color: #c99c4e;
+	color: #fff2cc;
+	background-color: rgba(56, 42, 26, 0.95);
+}
+
+.qol-kb-panel .qol-kb-reset-row.is-modified
+{
+	border-color: #b88c44;
+	color: #f2cf7e;
+}
+
+.qol-kb-panel .qol-kb-remove-row:hover
+{
+	border-color: #d9534f;
+	background-color: rgba(120, 30, 26, 0.95);
+	color: #ffffff;
+}
+
+.qol-kb-panel .qol-kb-empty
+{
+	padding: 2.4rem 1rem;
+	text-align: center;
+	color: #9c8869;
+	font-size: 1.3rem;
+}
+
+/* Footer: Add Custom Specific Skill */
+.qol-kb-panel .qol-kb-footer
+{
+	width: 100%;
+	display: flex;
+	align-items: center;
+	margin-top: 0.55rem;
+	padding: 0.45rem 0.65rem;
+	box-sizing: border-box;
+	background-color: rgba(26, 19, 13, 0.95);
+	border: 1px solid #594632;
+	border-radius: 0.2rem;
+}
+
+.qol-kb-panel .qol-kb-footer-label
+{
+	margin-right: 0.65rem;
+	color: #d9c39e;
+	font-size: 1.2rem;
+	font-weight: 700;
+	white-space: nowrap;
+}
+
+.qol-kb-panel .qol-kb-skill-select
+{
+	flex: 1;
+	height: 2.4rem;
+	margin-right: 0.55rem;
+	padding: 0.1rem 0.45rem;
+	background-color: rgba(14, 10, 7, 0.96);
+	border: 1px solid #6b5338;
+	border-radius: 0.2rem;
+	color: #f0e2c6;
+	font-family: 'FreeUniversal-Regular', Arial, Helvetica, sans-serif;
+	font-size: 1.18rem;
+	outline: none;
+}
+
+.qol-kb-panel .qol-kb-skill-select:focus
+{
+	border-color: #e0b35c;
+}

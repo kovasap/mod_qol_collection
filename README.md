@@ -32,25 +32,44 @@ camera lag:
   one-shot).
 - **Damage Previews**: Hovering or selecting an attack highlights expected
   health damage in solid yellow and blinks expected armor damage in white
-  (including dual-hit skills like Split Man).
+  (including dual-hit skills like Split Man and multi-hit skills like
+  Three-Headed Flail Hail/Cascade and Flurry with sequential armor stripping).
 - **Nine Lives & Curved Icon Columns**: Shows an active Nine Lives icon at the
-  base of the health bar, temporary injuries/bleeding along the inside of the
-  health bar, and active status effects (excluding morale state) along the
-  outside of the armor bar.
+  base of the health bar, temporary injuries/bleeding stacking top-down along
+  the inside of the health bar, and remaining non-visual status effects
+  (excluding morale state, waiting, and effects that already have on-model
+  visual indicators) along the outside of the armor bar.
 - **Configurable Layout & Occlusion**: Adjust length, horizontal/vertical
   offset, curvature, separate bar and icon opacities, optional terrain
   height-level occlusion, optional foliage/object occlusion (respecting Hide
   Trees), or native world-space rendering behind weapons and morale flags.
 
-## Turn Order Indicators
+## Turn Order & Threat Indicators
 
 - **Yellow Turn-Order Dot**: Enabled by default; places a sliding yellow dot
   along the inner edge of each unit's health bar tracking live turn order (top =
-  acting now/next, bottom = acting last, including waited units) and
-  disappearing once a unit ends its turn.
+  acting now/next, bottom = acting last), turning into **two paired yellow
+  dots** when a unit has waited and disappearing once a unit ends its turn.
+- **Minimal Battlefield UI (Threat `!` Only)**: Toggleable from the HUD button
+  column or **Bars & Turn Order** settings. Hides all curved bars, dots, and
+  icon columns next to characters and instead shows only a **red `!`** next to
+  allies who can be one-shot—or a **yellow `!`** if they can be two-shot—by
+  enemies that can reach and attack them in one turn without breaking Zone of
+  Control (including ranged attacks with at least `10%` hit chance, accounting
+  for terrain AP costs, ammo/reload, line of sight, armor stripping, Bone
+  Plating, and Nine Lives).
+- **Move-Preview Threat `!`, Collateral ZoC Warnings & Enemy Highlights**:
+  - Previewing a move to a new tile displays a ringed red/yellow `!` on the
+    destination tile if the moving bro could be one-shot or two-shot there.
+  - Also flags any *other* allied bro with a ringed `!` if stepping away drops
+    your Zone of Control and exposes them to a new 1-shot or 2-shot threat.
+  - Hovering a threatened bro or previewing a dangerous move draws a subtle
+    crimson/amber ground reticle under the exact enemies causing the threat.
 - **Turn Order Numbers**: Optional Turn Order Numbers-style numerals above each
-  unit's bars (with waited `*` indicator and configurable scale), toggleable
-  permanently or previewed on hover via the HUD Initiative button.
+  unit's bars (with waited `*` indicator, configurable scale, and horizontal /
+  vertical offset sliders), toggleable permanently (`0` / `1`) or previewed on
+  hover via the HUD toggle column. Automatically detects standalone
+  `mod_turn_order` to avoid drawing duplicate numbers.
 
 ## Compact Vertical Combat HUD
 
@@ -60,34 +79,66 @@ Enabled by default (**Hide Bottom Turn Order Bar (Vertical Skills)**):
 - Arranges the active bro's abilities vertically beside the stats panel (ability
   `1` on top) and lays out clickable target lists horizontally to the right of
   each ability.
-- Strips backing plates from the wait/end buttons and adds a matching Initiative
-  button above Wait Round displaying the acting bro's live Initiative—hover to
-  preview turn-order numbers on the map, click to toggle them on or off.
+- Strips backing plates from the wait/end buttons and adds a dedicated toggle
+  button column to their left with a **Turn Order Number** button (`0` when off,
+  `1` when on; hover to preview, click to toggle) and a **Minimal / Full UI**
+  button (`!` when minimal, bar symbol when full).
+- **Unaffordable Skill Dimming on Move Preview**: While previewing a move,
+  skills that will lack enough remaining AP/Fatigue (or ranged skills blocked by
+  melee Zone of Control at the destination) dim automatically in the skill bar.
+- **Docked Bottom-Right Battle Tooltips**: Character, tile, and skill tooltips
+  dock cleanly to the right side of the screen (away from the combat log and
+  abilities) with a configurable hover-grace delay for nested tooltips.
 
 ## Skill-Bar Target Lists
 
 Displays clickable target portraits beside each usable targeted skill in the
 skill bar, ordered by highest hit chance (or yellow status chance):
 
-- **One-Click Execution & Hover Priming**: Click any target portrait to use the
-  skill immediately, or hover it to prime the skill and update overlays across
-  the battlefield.
+- **One-Click Execution, Lethal Skull Pips & Hover Priming**: Click any target
+  portrait to use the skill immediately, or hover it to prime the skill and
+  update overlays across the battlefield. A small corner skull badge marks
+  targets likely or guaranteed to die on hit (toggleable in **Combat HUD &
+  Targeting**).
 - **Damage-Encoded Target Blink**: Hovering a target portrait or aiming an
   attack blinks every affected target (including all AOE targets) by expected
   impact: light/dark grey (armor), light/dark red (health), black (lethal),
   blended colors for mixed damage, or yellow for non-damaging skills.
 
-## Click-to-Open Target Ability Popup
+## Auto-Prime on Mouseover (1-Click Attack)
 
-Clicking directly on an enemy, ally, or the active character while idle (or
-during movement preview) opens a compact ability popup at the cursor showing
-usable attacks, ally/self skills, and bag weapon swaps.
-Hovering previews damage and blinks targets; clicking executes immediately.
+When idle, mousing over an enemy automatically primes the active character's
+first usable basic attack so you can attack in a single click, and mousing over
+the active character primes their first usable self-targeting ability by ability
+index. Moving off the target unprimes cleanly, and manually selected skills or
+movement previews are never overridden.
 
-## Enemy Hit-Chance Overlay
+## Enemy Hit-Chance Overlay & Reforged Damage %
 
-Shows a color-coded hit-chance percentage over targetable enemies (defaulting to
-the ability in slot `1` and live-updating on skill hover or selection).
+- **Reforged Hit-Chance Damage %** (on by default): Next to Reforged's native
+  hit-chance values on both player attacks (`toHit`) and incoming enemy attacks
+  (`toBeHit`), appends stacked average % of remaining armor (top, silver-grey)
+  and remaining health (bottom, red / lethal gold) destroyed on a hit to the
+  most likely body part—omitting the armor line when no armor remains, and
+  adding a skull icon next to `toBeHit` when an enemy hit can one-shot your bro.
+  Individually toggleable in **Combat HUD & Targeting**.
+- **QoL Hit-Chance Overlay** (off by default): Optional standalone color-coded
+  hit-chance percentage over targetable enemies (defaulting to slot `1` and
+  live-updating on skill hover or selection). Disabled by default so Reforged's
+  built-in hit-chance overlay is used natively.
+
+## Floating Damage % & Combat Event Popups
+
+- **Floating Damage % Numbers**: Floats animated damage numbers off characters
+  whenever an attack lands, showing the percentage of remaining armor
+  (silver-grey with head/body armor icon) and remaining health (red with health
+  icon, or gold with skull on lethal hits) removed by the strike.
+- **Floating Status / Break / Injury / Morale Callouts**: Floats crisp
+  color-coded callouts for armor broken (`HELM BROKEN` / `ARMOR BROKEN`),
+  inflicted injuries, morale drops/confident, and major debuffs (`STUNNED`,
+  `DAZED`, `STAGGERED`, `NETTED`, `ROOTED`, `DISARMED`, `POISONED`, `BLEEDING`,
+  `ASLEEP`, `CHARMED`). Both popups are independently toggleable in **Tactical
+  Visuals**.
 
 ## Ended-Turn Character Grey Tint
 
@@ -101,12 +152,12 @@ Restores cleanly on the next round, death, or when toggled off.
 Adds persistent, diegetic visual cues directly on character models for common
 Vanilla, Reforged, and Hardened status effects that lack on-model sprites—such
 as Staggered (backward recoil tilt & motion arcs), Overwhelmed (stacking inward
-chevrons), Goblin/Spider Poison, Bleeding, Shellshocked, Debilitated,
+chevrons), Goblin/Spider Poison, Shellshocked, Debilitated,
 Taunt/Taunted, Riposte/Return Favor/Rebuke, Indomitable, Adrenaline, Killing
 Frenzy, Dodge, Hooked Shield, Dismantled/Dented Armor, Frostbound/Grave Chill,
 Rattled/Worn Down/Deep Impact, Bone Plating, Taking Aim, Disrupted Flow, and
 Warded/Cursed.
-All 20 visual groups are enabled by default and individually toggleable in the
+All 19 visual groups are enabled by default and individually toggleable in the
 **Status Visuals** settings page with an opacity slider.
 
 ## Build Notes & Stat Priorities
@@ -118,6 +169,8 @@ All 20 visual groups are enabled by default and individually toggleable in the
 - Left-click any levelable stat icon to add a green up-arrow priority marker,
   right-click for a red down-arrow, or click again to clear.
   Both notes and priority arrows persist in savegames and are safe to remove.
+- Includes a rebindable hotkey to quickly toggle between the **Stash** and
+  **Perks** tabs on the roster screen.
 
 ## Endgame Potential
 
@@ -126,6 +179,27 @@ each attribute's projected Level 11 value (assuming it is leveled every
 remaining level), accounting for traits, permanent injuries, and
 Vanilla/Reforged/Hardened talent star curves while ignoring gear and temporary
 effects.
+
+## Unified Keybinds Manager
+
+Adds a dedicated **Keybinds** page inside the mod's MSU Mod Options formatted
+as a searchable, filterable scrollable table (`Action` | `Bind 1` | `Bind 2`):
+
+- **Full Mouse & Keyboard Capture**: Bind any keyboard key, `Ctrl`/`Shift`/`Alt`
+  combo, **Middle Click**, **Side Mouse 4 / 5**, **Right Click**, or **Scroll
+  Wheel Up / Down** across all game actions—capturing directly in Squirrel so
+  mouse side buttons work reliably even where standard MSU menus cannot bind
+  them.
+- **Rebindable Ability Slots & Specific Skill Overrides**: Rebind index-based
+  Ability Slots `1–12`, and bind 30+ preset Specific Skills (plus any
+  additional Vanilla, Reforged, Hardened, or modded skill via **+ Add Skill**)
+  that automatically override index-based slot keys whenever the active bro has
+  that skill and fall through cleanly when they do not.
+- **All Actions in One Place**: Unifies Vanilla (MSU), built-in Extra Keybinds
+  actions (Quick Bag Swaps `1–4`, Camera Elevation Up/Down, Pan/Zoom, Wait
+  Round, Combat Log, Turn Order toggle, Retreat), Reforged, Hardened, and any
+  other installed MSU mods (including `mod_extra_keybinds`), with dual bind
+  slots, override/conflict highlights, and per-row or full reset.
 
 ## Standalone Tactical Status Strip
 
@@ -137,8 +211,8 @@ row, top-of-head row, or left column with scale and opacity sliders.
 ## Configuration & Compatibility
 
 - All tactical features are configurable via a 5-page **MSU Mod Options** menu
-  (*Health & Armor Bars*, *Turn Order Indicators*, *Combat HUD & Targeting*,
-  *Tactical Visuals*, *Status Visuals*).
+  (*Bars & Turn Order*, *Combat HUD*, *Tactical Visuals*, *Status Visuals*,
+  *Keybinds*).
 - Requires **Modern Hooks** (`mod_modern_hooks >= 0.4.10`); **MSU** is
   recommended for in-game configuration.
 - Compatible with Vanilla, **Reforged**, and **Hardened**.

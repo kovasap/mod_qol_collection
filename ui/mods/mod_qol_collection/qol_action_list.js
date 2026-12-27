@@ -147,6 +147,15 @@ QoL_ActionList.prototype.createTargetButton = function( _t )
 		var stBadge = $('<div class="qol-sb-hc qol-sb-status"/>').text(_t.statusChance + '%');
 		portraitWrap.append(stBadge);
 	}
+
+	if (typeof _t.lethalState === 'number' && _t.lethalState >= 1)
+	{
+		var skullPip = $('<img class="qol-sb-lethal-pip"/>')
+			.attr('src', Path.GFX + 'ui/icons/kills.png');
+		if (_t.lethalState >= 2)
+			skullPip.addClass('qol-sb-lethal-guaranteed');
+		portraitWrap.append(skullPip);
+	}
 	btn.append(portraitWrap);
 
 	btn.bindTooltip({
@@ -210,7 +219,7 @@ QoL_ActionList.prototype.createTargetButton = function( _t )
 	return btn;
 };
 
-QoL_ActionList.prototype.destroyColumns = function()
+QoL_ActionList.prototype.destroyColumns = function( _notifyLeave )
 {
 	if (this.mLayoutTimer !== null)
 	{
@@ -232,7 +241,13 @@ QoL_ActionList.prototype.destroyColumns = function()
 		this.mColumns[c].el.remove();
 	}
 	this.mColumns = [];
+
+	var wasHovered = (this.mHoveredColCount > 0);
 	this.mHoveredColCount = 0;
+	if (wasHovered && _notifyLeave === true && this.mCallbacks && this.mCallbacks.onListMouseLeave)
+	{
+		this.mCallbacks.onListMouseLeave();
+	}
 };
 
 QoL_ActionList.prototype.setData = function( _data )
@@ -247,7 +262,7 @@ QoL_ActionList.prototype.setData = function( _data )
 		return;
 	}
 
-	this.destroyColumns();
+	this.destroyColumns(true);
 	this.mOpacity = (_data.opacity !== undefined && _data.opacity !== null) ? _data.opacity : 1.0;
 	this.mHorizontal = (QoLCollection.HideTurnOrderBar === true);
 	this.mFocus = null;

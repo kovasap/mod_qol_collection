@@ -6,6 +6,7 @@ var QoL_HitchanceOverlay = function()
 {
 	this.mContainer = null;
 	this.mLabels = {};
+	this.mLabelCount = 0;
 	this.mBaseRects = {};
 	this.mCursorX = -9999;
 	this.mCursorY = -9999;
@@ -55,6 +56,8 @@ QoL_HitchanceOverlay.prototype.createLabel = function( _id )
 {
 	var label = $('<div class="qol-hitchance-label no-pointer-events"/>').css('pointer-events', 'none');
 	this.mContainer.append(label);
+	if (this.mLabels[_id] === undefined)
+		this.mLabelCount += 1;
 	this.mLabels[_id] = label;
 	return label;
 };
@@ -66,6 +69,8 @@ QoL_HitchanceOverlay.prototype.removeLabel = function( _id )
 	{
 		label.remove();
 		delete this.mLabels[_id];
+		if (this.mLabelCount > 0)
+			this.mLabelCount -= 1;
 	}
 	delete this.mBaseRects[_id];
 };
@@ -102,6 +107,8 @@ QoL_HitchanceOverlay.prototype.applyLabelPosition = function( _label, _rect )
 
 QoL_HitchanceOverlay.prototype.applyCursorDodge = function()
 {
+	if (this.mLabelCount === 0)
+		return;
 	var ids = Object.keys(this.mLabels);
 	for (var i = 0; i < ids.length; ++i)
 	{

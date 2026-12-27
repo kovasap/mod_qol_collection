@@ -64,6 +64,8 @@
 	{
 		if (::QoLCollection.getSetting("ShowTacticalStatusStrip") != true)
 			return false;
+		if (::QoLCollection.getSetting("MinimalBattlefieldUI") == true)
+			return false;
 
 		if (!::Tactical.isActive() || !("State" in ::Tactical) || ::Tactical.State == null)
 			return false;

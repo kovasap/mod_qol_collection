@@ -1,49 +1,4 @@
 ::QoLCollection.HooksMod.hook("scripts/ui/screens/tactical/tactical_screen", function(q) {
-	q.QoL_onBarMouseEnter <- { function QoL_onBarMouseEnter( _data = null )
-	{
-		::QoLCollection.OneClick.onBarMouseEnter(_data);
-	}}.QoL_onBarMouseEnter;
-
-	q.QoL_onBarMouseLeave <- { function QoL_onBarMouseLeave()
-	{
-		::QoLCollection.OneClick.onBarMouseLeave();
-	}}.QoL_onBarMouseLeave;
-
-	q.QoL_onPopupDismiss <- { function QoL_onPopupDismiss()
-	{
-		::QoLCollection.OneClick.onPopupDismiss();
-	}}.QoL_onPopupDismiss;
-
-	q.QoL_onSkillHoverEnter <- { function QoL_onSkillHoverEnter( _data )
-	{
-		::QoLCollection.OneClick.onSkillHoverEnter(_data);
-	}}.QoL_onSkillHoverEnter;
-
-	q.QoL_onSkillHoverLeave <- { function QoL_onSkillHoverLeave( _data )
-	{
-		::QoLCollection.OneClick.onSkillHoverLeave(_data);
-	}}.QoL_onSkillHoverLeave;
-
-	q.QoL_onSkillClicked <- { function QoL_onSkillClicked( _data )
-	{
-		::QoLCollection.OneClick.onSkillClicked(_data);
-	}}.QoL_onSkillClicked;
-
-	q.QoL_onSwapHoverEnter <- { function QoL_onSwapHoverEnter( _data )
-	{
-		::QoLCollection.OneClick.onSwapHoverEnter(_data);
-	}}.QoL_onSwapHoverEnter;
-
-	q.QoL_onSwapHoverLeave <- { function QoL_onSwapHoverLeave()
-	{
-		::QoLCollection.OneClick.onSwapHoverLeave();
-	}}.QoL_onSwapHoverLeave;
-
-	q.QoL_onSwapClicked <- { function QoL_onSwapClicked( _data )
-	{
-		::QoLCollection.OneClick.onSwapClicked(_data);
-	}}.QoL_onSwapClicked;
-
 	q.QoL_onActionListMouseEnter <- { function QoL_onActionListMouseEnter()
 	{
 		::QoLCollection.ActionList.onListMouseEnter();
@@ -102,4 +57,10 @@
 		if ("MoraleBars" in ::QoLCollection)
 			::QoLCollection.MoraleBars.toggleTurnOrderNumbers();
 	}}.QoL_onTurnOrderButtonClick;
+
+	q.QoL_onMinimalModeButtonClick <- { function QoL_onMinimalModeButtonClick()
+	{
+		if ("MoraleBars" in ::QoLCollection)
+			::QoLCollection.MoraleBars.toggleMinimalMode();
+	}}.QoL_onMinimalModeButtonClick;
 });

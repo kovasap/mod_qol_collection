@@ -19,6 +19,7 @@
 			LastComputeTime = -1.0,
 			LastPositionKey = null,
 			Entries = null,				// null when hidden; array of { ID, Hitchance, ArmorDmgPct, HpDmgPct, HpLethal, IsAlly, IsPreview }
+			HasLabels = false,			// true only when hit-chance DOM labels are actually rendered in JS
 			LabelAnchors = [],			// CSS-pixel anchors [{ x, y }] for lightweight proximity cursor dodge
 			CursorWasNear = false,
 			HasDamagePreviews = false,
@@ -37,6 +38,48 @@
 		this.__State.IsDirty = true;
 		if (_force)
 			this.__State.LastKey = null;
+	}
+
+	function isHitchanceLabelsEnabled()
+	{
+		return ::QoLCollection.getSetting("EnableBaseHitchanceOverlay") == true;
+	}
+
+	// Suppress Hardened's giant duplicate hit-chance overlay whenever EITHER QoL's own hit-chance
+	// labels are enabled OR Reforged's native HitchanceOverlay is active (preventing double numbers).
+	function shouldSuppressHardenedOverlay()
+	{
+		if (this.isHitchanceLabelsEnabled())
+			return true;
+
+		return ("Reforged" in ::getroottable()) && ::Reforged != null
+			&& ("HitchanceOverlay" in ::Reforged) && ::Reforged.HitchanceOverlay != null
+			&& ::Reforged.HitchanceOverlay.isOverlayShown();
+	}
+
+	function clearHardenedHitchanceOverlay()
+	{
+		if (!("Hooks" in ::getroottable()) || !::Hooks.hasMod("mod_hardened"))
+			return;
+
+		if (("Hardened" in ::getroottable()) && ::Hardened != null && ("Private" in ::Hardened) && ::Hardened.Private != null)
+		{
+			::Hardened.Private.IsPreviewingAttackWithHitChance = false;
+		}
+		if (::Tactical.isActive())
+		{
+			foreach (actor in ::Tactical.Entities.getAllInstancesAsArray())
+			{
+				if (actor != null && ("HD_ChanceToBeHit" in actor.m))
+					actor.m.HD_ChanceToBeHit = null;
+			}
+			if (("State" in ::Tactical) && ::Tactical.State != null && ::Tactical.State.m.TacticalScreen != null)
+			{
+				local oo = ::Tactical.State.m.TacticalScreen.getOrientationOverlayModule();
+				if (oo != null && ("HD_fullUpdateHitchanceOverlays" in oo))
+					oo.HD_fullUpdateHitchanceOverlays();
+			}
+		}
 	}
 
 	function isAnyOverlayEnabled()
@@ -141,6 +184,10 @@
 		if (s.Entries != null)
 		{
 			s.Entries = null;
+		}
+		if (s.HasLabels)
+		{
+			s.HasLabels = false;
 			this.callJS("QoL_clearHitchanceLabels", null);
 		}
 		if (s.HasDamagePreviews && ("MoraleBars" in ::QoLCollection))
@@ -241,7 +288,7 @@
 
 	function onMouseMove( _physX, _physY )
 	{
-		if (this.__State == null || this.__State.Entries == null || this.__State.LabelAnchors.len() == 0)
+		if (this.__State == null || !this.__State.HasLabels || this.__State.Entries == null || this.__State.LabelAnchors.len() == 0)
 			return;
 
 		local vm = ::Settings.getVideoMode();
@@ -297,6 +344,9 @@
 		local ret = [];
 		foreach (entry in _entries)
 		{
+			if (entry.Hitchance == null)
+				continue;
+
 			local actor = ::Tactical.getEntityByID(entry.ID);
 			if (actor == null)
 			{
@@ -640,7 +690,7 @@
 		// instead of clearing and blinking them away; recompute immediately on arrival.
 		if (::Tactical.getNavigator().isTravelling(active))
 		{
-			if (this.__State.Entries != null)
+			if (this.__State.HasLabels && this.__State.Entries != null)
 			{
 				local camera = this.getCameraState();
 				local posKey = this.getPositionKey(camera);
@@ -690,10 +740,15 @@
 			mode = "selected";
 			activeSkillID = selectedSkill.getID();
 		}
-		else if (this.isReforgedOverlayActive())
+		else if (showHC && this.isReforgedOverlayActive())
 		{
-			this.clear();
-			return;
+			// Let Reforged display its own hit-chance labels without wiping our curved bar damage previews
+			showHC = false;
+			if (!showArmor && !showHp)
+			{
+				this.clear();
+				return;
+			}
 		}
 
 		local myTile = active.getTile();
@@ -732,15 +787,15 @@
 			{
 				if (mode == "target_preview")
 				{
-					entries = this.computePreviewEntries(active, previewSkill, s.PreviewTile, s.PreviewAffectedTiles, true, showArmor, showHp);
+					entries = this.computePreviewEntries(active, previewSkill, s.PreviewTile, s.PreviewAffectedTiles, showHC, showArmor, showHp);
 				}
 				else if (mode == "bar_hover")
 				{
-					entries = this.computeSkillEntries(active, hoveredBarSkill, true, true, showArmor, showHp);
+					entries = this.computeSkillEntries(active, hoveredBarSkill, true, showHC, showArmor, showHp);
 				}
 				else if (mode == "selected")
 				{
-					entries = this.computeSkillEntries(active, selectedSkill, true, true, showArmor, showHp);
+					entries = this.computeSkillEntries(active, selectedSkill, true, showHC, showArmor, showHp);
 				}
 				else
 				{
@@ -758,9 +813,12 @@
 
 			if (entries.len() == 0)
 			{
-				if (s.Entries != null)
+				s.Entries = null;
+				if (s.HasLabels)
 				{
-					s.Entries = null;
+					s.HasLabels = false;
+					s.LabelAnchors = [];
+					s.CursorWasNear = false;
 					this.callJS("QoL_clearHitchanceLabels", null);
 				}
 				this.syncMoraleBarPreviews(null);
@@ -769,22 +827,37 @@
 
 			s.Entries = entries;
 			this.syncMoraleBarPreviews(entries);
-			local camera = this.getCameraState();
-			s.LastPositionKey = this.getPositionKey(camera);
-			local uiData = this.buildUIData(entries, camera);
-			if (uiData.len() > 0)
+
+			if (showHC)
 			{
-				this.callJS("QoL_setHitchanceLabels", uiData);
-				this.onMouseMove(::Cursor.getX(), ::Cursor.getY());
+				local camera = this.getCameraState();
+				s.LastPositionKey = this.getPositionKey(camera);
+				local uiData = this.buildUIData(entries, camera);
+				if (uiData.len() > 0)
+				{
+					s.HasLabels = true;
+					this.callJS("QoL_setHitchanceLabels", uiData);
+					this.onMouseMove(::Cursor.getX(), ::Cursor.getY());
+				}
+				else if (s.HasLabels)
+				{
+					s.HasLabels = false;
+					s.LabelAnchors = [];
+					s.CursorWasNear = false;
+					this.callJS("QoL_clearHitchanceLabels", null);
+				}
 			}
-			else
+			else if (s.HasLabels)
 			{
+				s.HasLabels = false;
+				s.LabelAnchors = [];
+				s.CursorWasNear = false;
 				this.callJS("QoL_clearHitchanceLabels", null);
 			}
 			return;
 		}
 
-		if (s.Entries == null)
+		if (!s.HasLabels || s.Entries == null)
 			return;
 
 		local camera = this.getCameraState();
@@ -823,4 +896,185 @@ if (("Reforged" in ::getroottable()) && ::Reforged != null
 		local fn = origRFGetSubject.bindenv(this);
 		return fn();
 	};
+
+	// Enrich Reforged's hit-chance labels with average % of remaining armor and remaining HP
+	// destroyed on a hit to the most likely body part:
+	//   - data.toHit   (player attack): stacked armor % (top) & HP % (bottom) when ShowReforgedHitchanceDmgPct is on
+	//   - data.toBeHit (enemy attack) : stacked armor % & HP % + lethal skull if one-shot capable when ShowReforgedToBeHitDmgPct is on
+	if ("getLabelsUIData" in ::Reforged.HitchanceOverlay)
+	{
+		local origRFGetLabelsUIData = ::Reforged.HitchanceOverlay.getLabelsUIData;
+		local rfDmgLoggedOnce = false;
+
+		local unwrapRef = function( _ref )
+		{
+			if (_ref == null)
+				return null;
+			if (_ref instanceof ::WeakTableRef)
+				return _ref.isNull() ? null : _ref.get();
+			return ::MSU.isNull(_ref) ? null : _ref;
+		};
+
+		local attachPartDamage = function( _attacker, _skill, _target, _outTable, _includeOneShot )
+		{
+			if (_attacker == null || _skill == null || _skill.isGarbage() || _target == null || !_target.isAlive() || !_target.isPlacedOnMap())
+				return false;
+
+			local info = ::QoLCollection.KillChance.calculate(_attacker, _skill, _target);
+			if (info == null)
+				return false;
+
+			local useHead = (info.HeadChance > 50);
+			local hasArmor = info.IsDualBodyPart
+				? (useHead ? (info.HeadHasArmor || info.HeadSecHasArmor) : (info.BodyHasArmor || info.BodySecHasArmor))
+				: (useHead ? info.HeadHasArmor : info.BodyHasArmor);
+			if (hasArmor)
+			{
+				local armPct = info.IsDualBodyPart
+					? (useHead ? info.HeadCombinedRemArmorPct : info.BodyCombinedRemArmorPct)
+					: (useHead ? info.HeadRemArmorPct : info.BodyRemArmorPct);
+				local avgArm = info.IsDualBodyPart
+					? (useHead ? (info.HeadAvgArmorDmg + info.HeadSecAvgArmorDmg) : (info.BodyAvgArmorDmg + info.BodySecAvgArmorDmg))
+					: (useHead ? info.HeadAvgArmorDmg : info.BodyAvgArmorDmg);
+				if (armPct <= 0 && avgArm > 0.0)
+					armPct = 1;
+				if (armPct > 0)
+					_outTable.qolArmorPct <- armPct;
+			}
+
+			local hpPct = useHead ? info.HeadRemHpPct : info.BodyRemHpPct;
+			local avgHp = useHead ? info.HeadAvgHpDmg : info.BodyAvgHpDmg;
+			local rawHpPct = useHead ? info.HeadRawRemHpPct : info.BodyRawRemHpPct;
+			if (hpPct <= 0 && avgHp > 0.0)
+				hpPct = 1;
+			if (hpPct > 0)
+				_outTable.qolHpPct <- hpPct;
+			if (rawHpPct >= 100)
+				_outTable.qolHpLethal <- true;
+
+			if (_includeOneShot)
+			{
+				local nl = _target.getSkills() != null ? _target.getSkills().getSkillByID("perk.nine_lives") : null;
+				local hasNineLives = (nl != null && !nl.isSpent());
+				local targetHp = _target.getHitpoints().tofloat();
+				local maxHitHp = (info.HeadChance > 0)
+					? ::Math.max(info.BodyMaxHpDmg, info.HeadMaxHpDmg).tofloat()
+					: info.BodyMaxHpDmg.tofloat();
+				if (!hasNineLives && targetHp > 0.0 && (info.Total > 0 || maxHitHp >= targetHp))
+					_outTable.qolOneShot <- true;
+			}
+			return true;
+		};
+
+		::Reforged.HitchanceOverlay.getLabelsUIData = function( _camera )
+		{
+			local fn = origRFGetLabelsUIData.bindenv(this);
+			local ret = fn(_camera);
+
+			if (ret == null || ret.len() == 0)
+				return ret;
+
+			local showToHit = (::QoLCollection.getSetting("ShowReforgedHitchanceDmgPct") == true);
+			local showToBeHit = (::QoLCollection.getSetting("ShowReforgedToBeHitDmgPct") == true);
+			if (!showToHit && !showToBeHit)
+				return ret;
+			if (this.__State == null || this.__State.Snapshot == null)
+				return ret;
+
+			local snap = this.__State.Snapshot;
+			local subject = ::Tactical.getEntityByID(snap.SubjectID);
+			if (subject == null || !subject.isAlive() || !subject.isPlacedOnMap())
+				return ret;
+
+			local moveDestTile = null;
+			if (snap.IsPreview && ("State" in ::Tactical) && ::Tactical.State != null)
+			{
+				local sel = ::Tactical.State.m.LastTileSelected;
+				if (sel != null && sel.ID != subject.getTile().ID)
+					moveDestTile = sel;
+			}
+
+			local prevComputing = this.__State.IsComputing;
+			this.__State.IsComputing = true;
+			try
+			{
+				local enriched = 0;
+				local runEnrich = function()
+				{
+					foreach (data in ret)
+					{
+						if (data == null || !(data.id in snap.EntriesByID))
+							continue;
+
+						local entry = snap.EntriesByID[data.id];
+						if (entry == null)
+							continue;
+
+						local enemy = ::Tactical.getEntityByID(data.id);
+						if (enemy == null || !enemy.isAlive() || !enemy.isPlacedOnMap())
+							continue;
+
+						if (showToHit && ("toHit" in data) && data.toHit != null && entry.ToHitSkill != null)
+						{
+							try
+							{
+								local skill = unwrapRef(entry.ToHitSkill);
+								if (attachPartDamage(subject, skill, enemy, data.toHit, false))
+									++enriched;
+							}
+							catch (err)
+							{
+								::logError("QoLCollection RF Hitchance toHit dmg error: " + err);
+							}
+						}
+
+						if (showToBeHit && ("toBeHit" in data) && data.toBeHit != null)
+						{
+							try
+							{
+								local enemySkillRef = entry.ToBeHitSkill;
+								if (enemySkillRef == null)
+								{
+									local bestHc = -1;
+									foreach (zocAtk in [entry.LeaveAttack, entry.ArriveAttack])
+									{
+										if (zocAtk != null && zocAtk.Skill != null && zocAtk.Hitchance > bestHc)
+										{
+											bestHc = zocAtk.Hitchance;
+											enemySkillRef = zocAtk.Skill;
+										}
+									}
+								}
+								local enemySkill = unwrapRef(enemySkillRef);
+								if (attachPartDamage(enemy, enemySkill, subject, data.toBeHit, true))
+									++enriched;
+							}
+							catch (err)
+							{
+								::logError("QoLCollection RF Hitchance toBeHit dmg error: " + err);
+							}
+						}
+					}
+				};
+
+				if (moveDestTile != null && ("MoraleBars" in ::QoLCollection))
+					::QoLCollection.MoraleBars.withActorAtTile(subject, moveDestTile, runEnrich);
+				else
+					runEnrich();
+
+				if (!rfDmgLoggedOnce && enriched > 0)
+				{
+					rfDmgLoggedOnce = true;
+					::logInfo("QoLCollection RF Hitchance dmg % enriched " + enriched + " row(s)");
+				}
+			}
+			catch (outerErr)
+			{
+				::logError("QoLCollection RF Hitchance dmg error: " + outerErr);
+			}
+			this.__State.IsComputing = prevComputing;
+
+			return ret;
+		};
+	}
 }

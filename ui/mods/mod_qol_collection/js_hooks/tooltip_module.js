@@ -1,12 +1,81 @@
 "use strict";
 
-// Position bottom-bar ability tooltips in the bottom-right corner of the screen
-// (never covering the abilities or target lists above the turn order bar), and
-// position battlefield character/tile tooltips far to the left without overlapping
-// the combat log or characters.
+// Position bottom-bar ability tooltips and battlefield character/tile tooltips cleanly on the
+// right side of the screen (bottom-right, clear of the combat log, abilities, and target lists).
+// Also extends MSU Nested Tooltips' grace delay for those docked battle tooltips so players
+// have time to mouse over to them and hover nested tooltips.
+var QoL_NestedGraceHooked = false;
+
+function QoL_isDockedBattleTooltipsEnabled()
+{
+	if (typeof MSU !== 'undefined' && MSU !== null && typeof MSU.getSettingValue === 'function')
+	{
+		try
+		{
+			var v = MSU.getSettingValue('mod_qol_collection', 'EnableDockedBattleTooltips');
+			if (typeof v === 'boolean')
+				return v;
+		}
+		catch (err)
+		{
+		}
+	}
+	return true;
+}
+
+function QoL_getDockedTooltipGraceMs()
+{
+	var ms = 1500;
+	if (typeof MSU !== 'undefined' && MSU !== null && typeof MSU.getSettingValue === 'function')
+	{
+		try
+		{
+			var v = MSU.getSettingValue('mod_qol_collection', 'DockedTooltipGraceMs');
+			if (typeof v === 'number' && !isNaN(v) && v >= 300)
+				ms = v;
+		}
+		catch (err)
+		{
+		}
+	}
+	return ms;
+}
+
+function QoL_ensureNestedTooltipGraceHook()
+{
+	if (QoL_NestedGraceHooked)
+		return;
+	if (typeof MSU === 'undefined' || MSU === null || !MSU.NestedTooltip || !MSU.NestedTooltip.Events || !MSU.NestedTooltip.Events.__TimerDelayGetters)
+		return;
+
+	QoL_NestedGraceHooked = true;
+	var getters = MSU.NestedTooltip.Events.__TimerDelayGetters;
+	var origGrace = getters.GRACE;
+
+	getters.GRACE = function()
+	{
+		var baseDelay = (typeof origGrace === 'function') ? origGrace.call(getters) : 300;
+		try
+		{
+			var stack = MSU.NestedTooltip.TooltipStack.getStack();
+			if (stack && stack.length === 1 && stack[0] && stack[0].tooltipContainer && stack[0].tooltipContainer.data('qol-docked-tactical') === true)
+			{
+				if (TooltipModule.prototype.QoL_isTacticalScreenVisible())
+				{
+					return Math.max(baseDelay, QoL_getDockedTooltipGraceMs());
+				}
+			}
+		}
+		catch (err)
+		{
+		}
+		return baseDelay;
+	};
+}
+
 TooltipModule.prototype.QoL_isTacticalScreenVisible = function()
 {
-	if (QoLCollection.ActiveAbilityBar === null && QoLCollection.ActiveActionList === null)
+	if (QoLCollection.ActiveTacticalScreen === null && QoLCollection.ActiveActionList === null)
 		return false;
 
 	var tacticalScreen = $('.tactical-screen');
@@ -15,11 +84,17 @@ TooltipModule.prototype.QoL_isTacticalScreenVisible = function()
 
 TooltipModule.prototype.QoL_shouldDockBottomRight = function( _targetDIV, _data )
 {
+	if (!QoL_isDockedBattleTooltipsEnabled())
+		return false;
 	if (!this.QoL_isTacticalScreenVisible())
 		return false;
 
 	if (_targetDIV !== undefined && _targetDIV !== null)
 	{
+		// Never dock nested sub-tooltips triggered from inside an existing tooltip
+		if (_targetDIV.hasClass('msu-nested-tooltip-source') || _targetDIV.closest('.msu-nested-tooltip').length > 0)
+			return false;
+
 		if (_targetDIV.hasClass('l-skill') || _targetDIV.hasClass('skill') || _targetDIV.hasClass('qol-sb-target'))
 			return true;
 
@@ -41,8 +116,16 @@ TooltipModule.prototype.QoL_shouldDockBottomRight = function( _targetDIV, _data 
 
 TooltipModule.prototype.QoL_shouldDockFarLeft = function( _targetDIV, _data )
 {
+	if (!QoL_isDockedBattleTooltipsEnabled())
+		return false;
 	if (!this.QoL_isTacticalScreenVisible())
 		return false;
+
+	if (_targetDIV !== undefined && _targetDIV !== null)
+	{
+		if (_targetDIV.hasClass('msu-nested-tooltip-source') || _targetDIV.closest('.msu-nested-tooltip').length > 0)
+			return false;
+	}
 
 	if (this.QoL_shouldDockBottomRight(_targetDIV, _data))
 		return false;
@@ -102,45 +185,19 @@ TooltipModule.prototype.QoL_avoidAbilityMenus = function()
 	var tipW = this.mContainer.outerWidth(true);
 	var tipH = this.mContainer.outerHeight(true);
 	var menuRects = [];
-	if (QoLCollection.ActiveAbilityBar !== null)
-		menuRects = menuRects.concat(QoLCollection.ActiveAbilityBar.getVisibleMenuRects());
 	if (QoLCollection.ActiveActionList !== null)
 		menuRects = menuRects.concat(QoLCollection.ActiveActionList.getVisibleMenuRects());
 
-	if (this.mQoL_DockBottomRight === true && this.QoL_isTacticalScreenVisible())
+	if ((this.mQoL_DockBottomRight === true || this.mQoL_DockFarLeft === true) && this.QoL_isTacticalScreenVisible())
 	{
 		var margin = 12;
+		var topSafe = 68;
 		var brLeft = Math.max(margin, viewW - tipW - margin);
-		var brTop = Math.max(margin, viewH - tipH - margin);
+		var brTop = Math.max(topSafe, viewH - tipH - margin);
 		this.mContainer.css({
 			left: Math.round(brLeft) + 'px',
 			top: Math.round(brTop) + 'px'
 		});
-		return;
-	}
-
-	if (this.mQoL_DockFarLeft === true && this.QoL_isTacticalScreenVisible())
-	{
-		var charRects = this.QoL_getAbsoluteCharacterRects(viewW, viewH);
-		var combatLogRect = this.QoL_getCombatLogRect();
-		var farLeft = QoLCollection.Layout.findFarLeftTooltipPos(
-			tipW,
-			tipH,
-			this.mQoL_LastAnchorRect || null,
-			menuRects,
-			charRects,
-			viewW,
-			viewH,
-			combatLogRect
-		);
-
-		if (farLeft !== null)
-		{
-			this.mContainer.css({
-				left: Math.round(farLeft.left) + 'px',
-				top: Math.round(farLeft.top) + 'px'
-			});
-		}
 		return;
 	}
 
@@ -200,6 +257,8 @@ TooltipModule.prototype.setupUITooltip = function( _targetDIV, _data )
 
 	this.mQoL_DockBottomRight = this.QoL_shouldDockBottomRight(_targetDIV, _data);
 	this.mQoL_DockFarLeft = this.QoL_shouldDockFarLeft(_targetDIV, _data);
+	this.mContainer.data('qol-docked-tactical', (this.mQoL_DockBottomRight === true || this.mQoL_DockFarLeft === true));
+	QoL_ensureNestedTooltipGraceHook();
 	this.QoL_avoidAbilityMenus();
 };
 
@@ -227,5 +286,9 @@ TooltipModule.prototype.setupTileTooltip = function()
 
 	this.mQoL_DockBottomRight = false;
 	this.mQoL_DockFarLeft = this.QoL_shouldDockFarLeft(null, this.mCurrentData);
+	this.mContainer.data('qol-docked-tactical', this.mQoL_DockFarLeft === true);
+	QoL_ensureNestedTooltipGraceHook();
 	this.QoL_avoidAbilityMenus();
 };
+
+QoL_ensureNestedTooltipGraceHook();

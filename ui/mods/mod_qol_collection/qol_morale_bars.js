@@ -41,6 +41,19 @@ QoL_MoraleBars.TURN_GLYPH_H = 93.5;
 QoL_MoraleBars.STROKE_W = 4.8;
 QoL_MoraleBars.ARMOR_SHIFT = 8.4;
 
+// Tight vector silhouettes of Battle Brothers' native morale flags in actor world coordinates
+// (X right, Y screen-down from tile center, unflipped / facingRight). Used as an SVG <mask>
+// cutout on the curved bars & turn-order dot so the game's real native morale flag always shows
+// through cleanly over the bars without depending on entity_icons.png atlas coordinates.
+QoL_MoraleBars.MORALE_MASK_PATHS = {
+	icon_confident: 'M-17.8,-24.5L-43.8,-20.0L-45.8,-17.0L-47.8,-14.0L-49.8,-11.0L-50.8,-8.0L-52.8,-5.0L-52.8,-2.0L-52.8,1.0L-48.8,4.0L-43.8,7.0L-33.8,10.0L-30.8,13.0L-29.8,16.5L-23.2,16.5L-21.2,13.0L-21.2,10.0L-20.2,7.0L-19.2,4.0L-16.2,1.0L-15.2,-2.0L-15.2,-5.0L-14.2,-8.0L-13.2,-11.0L-12.2,-14.0L-11.2,-17.0L-10.2,-20.0L-10.2,-24.5Z',
+	icon_confident_orcs: 'M-40.8,-26.5L-42.8,-22.0L-42.8,-19.0L-46.8,-16.0L-48.8,-13.0L-49.8,-10.0L-50.8,-7.0L-52.8,-4.0L-52.8,-1.0L-50.8,2.0L-46.8,5.0L-32.8,8.0L-30.8,11.0L-27.8,14.0L-26.8,17.5L-20.2,17.5L-18.2,14.0L-18.2,11.0L-17.2,8.0L-16.2,5.0L-15.2,2.0L-12.2,-1.0L-12.2,-4.0L-12.2,-7.0L-11.2,-10.0L-10.2,-13.0L-9.2,-16.0L-8.2,-19.0L-6.2,-22.0L-6.2,-26.5Z',
+	icon_confident_undead: 'M-40.8,-26.5L-42.8,-22.0L-42.8,-19.0L-46.8,-16.0L-48.8,-13.0L-49.8,-10.0L-50.8,-7.0L-52.8,-4.0L-52.8,-1.0L-50.8,2.0L-46.8,5.0L-32.8,8.0L-30.8,11.0L-27.8,14.0L-26.8,17.5L-20.2,17.5L-18.2,14.0L-18.2,11.0L-17.2,8.0L-16.2,5.0L-15.2,2.0L-12.2,-1.0L-12.2,-4.0L-12.2,-7.0L-11.2,-10.0L-10.2,-13.0L-9.2,-16.0L-8.2,-19.0L-6.2,-22.0L-6.2,-26.5Z',
+	icon_wavering: 'M-30.8,-26.5L-31.8,-22.0L-33.8,-19.0L-34.8,-16.0L-34.8,-13.0L-34.8,-10.0L-33.8,-7.0L-33.8,-4.0L-33.8,-1.0L-32.8,2.0L-32.8,5.0L-32.8,8.0L-32.8,11.0L-30.8,14.0L-30.8,18.5L-22.2,18.5L-22.2,14.0L-22.2,11.0L-21.2,8.0L-21.2,5.0L-21.2,2.0L-20.2,-1.0L-20.2,-4.0L-20.2,-7.0L-19.2,-10.0L-19.2,-13.0L-18.2,-16.0L-18.2,-19.0L-17.2,-22.0L-17.2,-26.5Z',
+	icon_breaking: 'M-40.8,-21.5L-45.8,-17.0L-45.8,-14.0L-45.8,-11.0L-45.8,-8.0L-45.8,-5.0L-44.8,-2.0L-43.8,1.0L-42.8,4.0L-41.8,7.0L-40.8,10.0L-38.8,13.0L-37.8,16.0L-35.8,19.5L-29.2,19.5L-27.2,16.0L-27.2,13.0L-26.2,10.0L-25.2,7.0L-23.2,4.0L-21.2,1.0L-21.2,-2.0L-20.2,-5.0L-20.2,-8.0L-18.2,-11.0L-17.2,-14.0L-16.2,-17.0L-16.2,-21.5Z',
+	icon_fleeing: 'M-16.8,-27.5L-43.8,-23.0L-43.8,-20.0L-43.8,-17.0L-44.8,-14.0L-46.8,-11.0L-50.8,-8.0L-51.8,-5.0L-51.8,-2.0L-49.8,1.0L-46.8,4.0L-41.8,7.0L-33.8,10.0L-30.8,13.0L-30.8,17.5L-22.2,17.5L-21.2,13.0L-21.2,10.0L-20.2,7.0L-19.2,4.0L-17.2,1.0L-16.2,-2.0L-15.2,-5.0L-14.2,-8.0L-13.2,-11.0L-12.2,-14.0L-11.2,-17.0L-10.2,-20.0L-9.2,-23.0L-9.2,-27.5Z'
+};
+
 QoL_MoraleBars.prototype.refreshCenter = function()
 {
 	var el = (this.mContainer !== null && this.mContainer.length > 0) ? this.mContainer[0] : null;
@@ -318,7 +331,13 @@ QoL_MoraleBars.prototype.createEntry = function( _id )
 		wx: 0,
 		wy: 0,
 		tileLevel: 0,
+		zIndex: 1000,
+		lastZIndex: -1,
 		facingRight: true,
+		minimalMode: false,
+		threatLevel: 0,
+		turnOffX: 0.0,
+		turnOffY: 0.0,
 		drawSvgBars: true,
 		chunked: true,
 		terrainOcclude: 0.0,
@@ -327,6 +346,7 @@ QoL_MoraleBars.prototype.createEntry = function( _id )
 		capacity: 120,
 		barLength: 68.0,
 		offsetX: 50.0,
+		offsetY: 28.0,
 		curvature: 0.15,
 		headArmor: 0,
 		bodyArmor: 0,
@@ -337,6 +357,10 @@ QoL_MoraleBars.prototype.createEntry = function( _id )
 		hpDmgAbs: 0,
 		hpLethal: false,
 		nineLivesIcon: '',
+		moraleBrush: '',
+		moraleOffX: 0.0,
+		moraleOffY: 0.0,
+		moraleScale: 1.0,
 		injuryIcons: [],
 		effectIcons: [],
 		turnOrder: 0,
@@ -362,6 +386,128 @@ QoL_MoraleBars.prototype.removeEntry = function( _id )
 	this.mItemCount = Math.max(0, this.mItemCount - 1);
 };
 
+// Build a transformed canvas-space polygon + tight AABB for the actor's native morale flag,
+// or null when the actor has no visible morale flag (or is elevated above camera level).
+// Pure JS geometric clipping avoids SVG <mask> / <clipPath> url(#...) references, which fail
+// inside GPU-composited translate3d() layers in Coherent UI and can hide the entire bar.
+QoL_MoraleBars.MORALE_MASK_POLYS = null;
+
+QoL_MoraleBars.getMoraleBasePoly = function( _brush )
+{
+	if (QoL_MoraleBars.MORALE_MASK_POLYS === null)
+	{
+		QoL_MoraleBars.MORALE_MASK_POLYS = {};
+		var keys = Object.keys(QoL_MoraleBars.MORALE_MASK_PATHS);
+		for (var i = 0; i < keys.length; ++i)
+		{
+			var k = keys[i];
+			var d = QoL_MoraleBars.MORALE_MASK_PATHS[k];
+			var pts = [];
+			var re = /(-?\d+(?:\.\d+)?),(-?\d+(?:\.\d+)?)/g;
+			var m;
+			while ((m = re.exec(d)) !== null)
+			{
+				pts.push([parseFloat(m[1]), parseFloat(m[2])]);
+			}
+			QoL_MoraleBars.MORALE_MASK_POLYS[k] = pts;
+		}
+	}
+	return QoL_MoraleBars.MORALE_MASK_POLYS[_brush] || QoL_MoraleBars.MORALE_MASK_POLYS.icon_confident;
+};
+
+QoL_MoraleBars.prototype.buildMoraleFlagPoly = function( _entry )
+{
+	if (!_entry.moraleBrush || _entry.tileLevel > this.mCam.level)
+		return null;
+
+	var basePts = QoL_MoraleBars.getMoraleBasePoly(_entry.moraleBrush);
+	if (!basePts || basePts.length < 3)
+		return null;
+
+	var u = 100.0 / QoL_MoraleBars.ARC_BOX_WORLD;
+	var mScale = (_entry.moraleScale > 0) ? _entry.moraleScale : 1.0;
+	var ax = QoL_MoraleBars.CENTER + _entry.moraleOffX * u;
+	var ay = QoL_MoraleBars.CENTER + (_entry.offsetY - _entry.moraleOffY) * u;
+	var sx = (_entry.facingRight ? 1.0 : -1.0) * u * mScale;
+	var sy = u * mScale;
+
+	var pts = [];
+	var minX = 1e9, maxX = -1e9, minY = 1e9, maxY = -1e9;
+	for (var i = 0; i < basePts.length; ++i)
+	{
+		var x = ax + basePts[i][0] * sx;
+		var y = ay + basePts[i][1] * sy;
+		pts.push([x, y]);
+		if (x < minX) minX = x;
+		if (x > maxX) maxX = x;
+		if (y < minY) minY = y;
+		if (y > maxY) maxY = y;
+	}
+	return { pts: pts, minX: minX, maxX: maxX, minY: minY, maxY: maxY };
+};
+
+QoL_MoraleBars.prototype.isPointInMoralePoly = function( _poly, _x, _y )
+{
+	if (_poly === null || _poly === undefined)
+		return false;
+	if (_x < _poly.minX || _x > _poly.maxX || _y < _poly.minY || _y > _poly.maxY)
+		return false;
+
+	var pts = _poly.pts;
+	var inside = false;
+	for (var i = 0, j = pts.length - 1; i < pts.length; j = i++)
+	{
+		var xi = pts[i][0], yi = pts[i][1];
+		var xj = pts[j][0], yj = pts[j][1];
+		var intersect = ((yi > _y) !== (yj > _y))
+			&& (_x < (xj - xi) * (_y - yi) / (yj - yi) + xi);
+		if (intersect)
+			inside = !inside;
+	}
+	return inside;
+};
+
+QoL_MoraleBars.prototype.isArcPointOccluded = function( _poly, _clipBottomY, _x, _y )
+{
+	if (_clipBottomY !== undefined && _clipBottomY < 9000 && _y > _clipBottomY)
+		return true;
+	return this.isPointInMoralePoly(_poly, _x, _y);
+};
+
+// Splits [fA, fB] into visible sub-ranges outside the morale flag polygon and terrain clip line.
+QoL_MoraleBars.prototype.visibleArcRanges = function( _spec, _rShift, _fA, _fB, _poly, _clipBottomY )
+{
+	if (_fB <= _fA + 0.001)
+		return [];
+	if (_poly === null && (_clipBottomY === undefined || _clipBottomY >= 9000))
+		return [[_fA, _fB]];
+
+	var steps = 28;
+	var ranges = [];
+	var segStart = null;
+	for (var i = 0; i <= steps; ++i)
+	{
+		var f = _fA + (_fB - _fA) * (i / steps);
+		var pt = this.curvePoint(_spec, _rShift, f);
+		var occ = this.isArcPointOccluded(_poly, _clipBottomY, pt.x, pt.y);
+		if (!occ)
+		{
+			if (segStart === null)
+				segStart = f;
+		}
+		else if (segStart !== null)
+		{
+			var prevF = _fA + (_fB - _fA) * ((i - 1) / steps);
+			if (prevF > segStart + 0.004)
+				ranges.push([segStart, prevF]);
+			segStart = null;
+		}
+	}
+	if (segStart !== null && _fB > segStart + 0.004)
+		ranges.push([segStart, _fB]);
+	return ranges;
+};
+
 // Renders one curved SVG bar section out of small discrete chunks along the curve.
 QoL_MoraleBars.prototype.renderChunkedArcSection = function( _svg, _spec, _opts )
 {
@@ -372,6 +518,8 @@ QoL_MoraleBars.prototype.renderChunkedArcSection = function( _svg, _spec, _opts 
 	var fEnd = _opts.fracEnd;
 	var fSpan = fEnd - fStart;
 	var strokeW = QoL_MoraleBars.STROKE_W;
+	var moralePoly = _opts.moralePoly || null;
+	var clipBottomY = _opts.clipBottomY;
 
 	if (value <= 0 && !hadBefore)
 		return;
@@ -436,6 +584,8 @@ QoL_MoraleBars.prototype.renderChunkedArcSection = function( _svg, _spec, _opts 
 	{
 		var fMid = fStart + fSpan * ((i + 0.5) / segCount);
 		var pt = this.curvePoint(_spec, rShift, fMid);
+		if (this.isArcPointOccluded(moralePoly, clipBottomY, pt.x, pt.y))
+			continue;
 		var deg = this.curveAngleDeg(_spec, rShift, fMid);
 
 		var isFilled = (i < filledSegs);
@@ -508,6 +658,8 @@ QoL_MoraleBars.prototype.renderArcSection = function( _svg, _spec, _opts )
 	var fEnd = _opts.fracEnd;
 	var fSpan = fEnd - fStart;
 	var strokeW = QoL_MoraleBars.STROKE_W;
+	var moralePoly = _opts.moralePoly || null;
+	var clipBottomY = _opts.clipBottomY;
 
 	if (value <= 0 && !hadBefore)
 		return;
@@ -518,45 +670,64 @@ QoL_MoraleBars.prototype.renderArcSection = function( _svg, _spec, _opts )
 	var fillFrac = hasFill ? Math.max(0.035, split.barVal / split.cap) : 0.0;
 	var fillEnd = fStart + fSpan * fillFrac;
 
-	var trackD = this.curvePath(_spec, rShift, fStart, fEnd);
-	var activeD = hasFill ? this.curvePath(_spec, rShift, fStart, fillEnd) : null;
+	var self = this;
+	var appendSubPaths = function( _fA, _fB, _makeAttrs, _blink )
+	{
+		var ranges = self.visibleArcRanges(_spec, rShift, _fA, _fB, moralePoly, clipBottomY);
+		for (var r = 0; r < ranges.length; ++r)
+		{
+			var d = self.curvePath(_spec, rShift, ranges[r][0], ranges[r][1]);
+			var el = self.makeSvgEl('path', _makeAttrs(d));
+			if (_blink)
+				el.setAttribute('class', 'qol-mb-dmg-blinking');
+			_svg.appendChild(el);
+		}
+	};
 
 	// 1. Full 120-unit track with crisp thin black border (layered backing when > capacity)
-	_svg.appendChild(this.makeSvgEl('path', {
-		d: trackD,
-		fill: 'none',
-		stroke: '#000000',
-		'stroke-opacity': hasBackingLayer ? '0.94' : '0.88',
-		'stroke-width': (strokeW + 2.2).toFixed(2),
-		'stroke-linecap': 'round'
-	}));
-	_svg.appendChild(this.makeSvgEl('path', {
-		d: trackD,
-		fill: 'none',
-		stroke: hasBackingLayer ? _opts.backingColor : 'rgba(18, 14, 12, 0.48)',
-		'stroke-width': strokeW.toFixed(2),
-		'stroke-linecap': 'round'
-	}));
+	appendSubPaths(fStart, fEnd, function( d ) {
+		return {
+			d: d,
+			fill: 'none',
+			stroke: '#000000',
+			'stroke-opacity': hasBackingLayer ? '0.94' : '0.88',
+			'stroke-width': (strokeW + 2.2).toFixed(2),
+			'stroke-linecap': 'round'
+		};
+	}, false);
+	appendSubPaths(fStart, fEnd, function( d ) {
+		return {
+			d: d,
+			fill: 'none',
+			stroke: hasBackingLayer ? _opts.backingColor : 'rgba(18, 14, 12, 0.48)',
+			'stroke-width': strokeW.toFixed(2),
+			'stroke-linecap': 'round'
+		};
+	}, false);
 
 	if (!hasFill)
 		return;
 
 	// 2. Active draining curved bar with thin black border
-	_svg.appendChild(this.makeSvgEl('path', {
-		d: activeD,
-		fill: 'none',
-		stroke: '#000000',
-		'stroke-opacity': '0.95',
-		'stroke-width': (strokeW + 2.0).toFixed(2),
-		'stroke-linecap': 'round'
-	}));
-	_svg.appendChild(this.makeSvgEl('path', {
-		d: activeD,
-		fill: 'none',
-		stroke: hasBackingLayer ? _opts.topFillColor : _opts.fillColor,
-		'stroke-width': strokeW.toFixed(2),
-		'stroke-linecap': 'round'
-	}));
+	appendSubPaths(fStart, fillEnd, function( d ) {
+		return {
+			d: d,
+			fill: 'none',
+			stroke: '#000000',
+			'stroke-opacity': '0.95',
+			'stroke-width': (strokeW + 2.0).toFixed(2),
+			'stroke-linecap': 'round'
+		};
+	}, false);
+	appendSubPaths(fStart, fillEnd, function( d ) {
+		return {
+			d: d,
+			fill: 'none',
+			stroke: hasBackingLayer ? _opts.topFillColor : _opts.fillColor,
+			'stroke-width': strokeW.toFixed(2),
+			'stroke-linecap': 'round'
+		};
+	}, false);
 
 	// 3. Damage preview along the active bar (and spillover into backing layer if it breaks through)
 	var hasDmg = (_opts.isLethal === true || _opts.dmgAbs > 0.05);
@@ -574,32 +745,29 @@ QoL_MoraleBars.prototype.renderArcSection = function( _svg, _spec, _opts )
 
 		if (afterVal <= 0 && hasBackingLayer)
 		{
-			var fullDmgPath = this.makeSvgEl('path', {
-				d: trackD,
-				fill: 'none',
-				stroke: _opts.dmgColor,
-				'stroke-width': (strokeW + 0.2).toFixed(2),
-				'stroke-linecap': 'round'
-			});
-			if (_opts.blinkDmg)
-				fullDmgPath.setAttribute('class', 'qol-mb-dmg-blinking');
-			_svg.appendChild(fullDmgPath);
+			appendSubPaths(fStart, fEnd, function( d ) {
+				return {
+					d: d,
+					fill: 'none',
+					stroke: _opts.dmgColor,
+					'stroke-width': (strokeW + 0.2).toFixed(2),
+					'stroke-linecap': 'round'
+				};
+			}, _opts.blinkDmg);
 		}
 		else
 		{
 			if (fillEnd > previewStart + 0.002)
 			{
-				var dmgD = this.curvePath(_spec, rShift, previewStart, fillEnd);
-				var dmgPath = this.makeSvgEl('path', {
-					d: dmgD,
-					fill: 'none',
-					stroke: _opts.dmgColor,
-					'stroke-width': (strokeW + 0.2).toFixed(2),
-					'stroke-linecap': 'round'
-				});
-				if (_opts.blinkDmg)
-					dmgPath.setAttribute('class', 'qol-mb-dmg-blinking');
-				_svg.appendChild(dmgPath);
+				appendSubPaths(previewStart, fillEnd, function( d ) {
+					return {
+						d: d,
+						fill: 'none',
+						stroke: _opts.dmgColor,
+						'stroke-width': (strokeW + 0.2).toFixed(2),
+						'stroke-linecap': 'round'
+					};
+				}, _opts.blinkDmg);
 			}
 
 			if (breaksLayer && hasBackingLayer && fillEnd < fEnd - 0.005)
@@ -609,25 +777,23 @@ QoL_MoraleBars.prototype.renderArcSection = function( _svg, _spec, _opts )
 					: Math.max(fillEnd, fStart + fSpan * (afterSplit.barVal / split.cap));
 				if (fEnd > spillStart + 0.002)
 				{
-					var spillD = this.curvePath(_spec, rShift, spillStart, fEnd);
-					var spillPath = this.makeSvgEl('path', {
-						d: spillD,
-						fill: 'none',
-						stroke: _opts.dmgColor,
-						'stroke-opacity': '0.72',
-						'stroke-width': (strokeW + 0.1).toFixed(2),
-						'stroke-linecap': 'round'
-					});
-					if (_opts.blinkDmg)
-						spillPath.setAttribute('class', 'qol-mb-dmg-blinking');
-					_svg.appendChild(spillPath);
+					appendSubPaths(spillStart, fEnd, function( d ) {
+						return {
+							d: d,
+							fill: 'none',
+							stroke: _opts.dmgColor,
+							'stroke-opacity': '0.72',
+							'stroke-width': (strokeW + 0.1).toFixed(2),
+							'stroke-linecap': 'round'
+						};
+					}, _opts.blinkDmg);
 				}
 			}
 		}
 	}
 };
 
-QoL_MoraleBars.prototype.renderTurnNotch = function( _entry, _spec, _clipBottomY )
+QoL_MoraleBars.prototype.renderTurnNotch = function( _entry, _spec, _clipBottomY, _moralePoly )
 {
 	var frac = _entry.turnNotchFrac;
 	if (frac === undefined || frac === null || frac < 0.0)
@@ -642,9 +808,10 @@ QoL_MoraleBars.prototype.renderTurnNotch = function( _entry, _spec, _clipBottomY
 	}
 
 	var f = Math.max(0.04, Math.min(0.96, frac));
-	// Place a crisp yellow dot tucked along the inner side of the Health bar (clear of the red health fill)
+	var isWaited = (_entry.waited === true);
+	// Place a crisp yellow dot (or two paired dots when waited) tucked along the inner side of the Health bar
 	var pt = this.curvePoint(_spec, -6.0, f);
-	if (_clipBottomY !== undefined && pt.y > _clipBottomY)
+	if (this.isArcPointOccluded(_moralePoly, _clipBottomY, pt.x, pt.y))
 	{
 		if (_entry.notchSig !== 'clipped')
 		{
@@ -655,7 +822,7 @@ QoL_MoraleBars.prototype.renderTurnNotch = function( _entry, _spec, _clipBottomY
 		return;
 	}
 	var op = Math.max(0.25, _entry.opacity);
-	var sig = pt.x.toFixed(1) + ',' + pt.y.toFixed(1) + '|' + Math.round(op * 100);
+	var sig = pt.x.toFixed(1) + ',' + pt.y.toFixed(1) + '|' + (isWaited ? 'W' : 'N') + '|' + _spec.halfH.toFixed(1) + '|' + Math.round(op * 100);
 
 	if (_entry.notchSig !== sig)
 	{
@@ -673,14 +840,39 @@ QoL_MoraleBars.prototype.renderTurnNotch = function( _entry, _spec, _clipBottomY
 		svg.style.pointerEvents = 'none';
 		svg.style.opacity = '' + op;
 
-		svg.appendChild(this.makeSvgEl('circle', {
-			cx: pt.x.toFixed(2),
-			cy: pt.y.toFixed(2),
-			r: '2.6',
-			fill: '#ffd836',
-			stroke: '#000000',
-			'stroke-width': '1.4'
-		}));
+		if (isWaited)
+		{
+			var dF = 3.2 / Math.max(20.0, _spec.halfH * 2.0);
+			var pt1 = this.curvePoint(_spec, -6.0, Math.min(0.98, f + dF));
+			var pt2 = this.curvePoint(_spec, -6.0, Math.max(0.02, f - dF));
+			svg.appendChild(this.makeSvgEl('circle', {
+				cx: pt1.x.toFixed(2),
+				cy: pt1.y.toFixed(2),
+				r: '2.25',
+				fill: '#ffd836',
+				stroke: '#000000',
+				'stroke-width': '1.3'
+			}));
+			svg.appendChild(this.makeSvgEl('circle', {
+				cx: pt2.x.toFixed(2),
+				cy: pt2.y.toFixed(2),
+				r: '2.25',
+				fill: '#ffd836',
+				stroke: '#000000',
+				'stroke-width': '1.3'
+			}));
+		}
+		else
+		{
+			svg.appendChild(this.makeSvgEl('circle', {
+				cx: pt.x.toFixed(2),
+				cy: pt.y.toFixed(2),
+				r: '2.6',
+				fill: '#ffd836',
+				stroke: '#000000',
+				'stroke-width': '1.4'
+			}));
+		}
 
 		_entry.notchHost[0].appendChild(svg);
 		_entry.notchHost.css('display', 'block');
@@ -734,7 +926,8 @@ QoL_MoraleBars.prototype.renderNineLives = function( _entry, _spec, _clipBottomY
 
 // Places a column of icons along the exact bar curvature at _radialShift (negative = inside
 // Health bar toward character; positive = outside Armor bar away from character).
-QoL_MoraleBars.prototype.renderCurvedIconColumn = function( _container, _sigProp, _entry, _spec, _icons, _radialShift, _minFrac, _clipBottomY )
+// When _topDown is true, icons start near the top of the arc and stack downward.
+QoL_MoraleBars.prototype.renderCurvedIconColumn = function( _container, _sigProp, _entry, _spec, _icons, _radialShift, _minFrac, _clipBottomY, _topDown )
 {
 	var icons = jQuery.isArray(_icons) ? _icons : [];
 	if (icons.length === 0)
@@ -749,23 +942,25 @@ QoL_MoraleBars.prototype.renderCurvedIconColumn = function( _container, _sigProp
 	}
 
 	var count = icons.length;
+	var topDown = (_topDown === true);
 	var arcHeight = _spec.halfH * 2.0;
 	var sz = (count <= 4) ? 17 : ((count <= 6) ? 15 : 13);
-	var startFrac = _minFrac;
-	var maxFrac = 0.96;
+	var minFrac = _minFrac;
+	var maxFrac = topDown ? 0.92 : 0.96;
 	var idealStep = (sz + 1.5) / arcHeight;
-	var stepFrac = (count <= 1) ? 0.0 : Math.min(idealStep, (maxFrac - startFrac) / (count - 1));
+	var stepFrac = (count <= 1) ? 0.0 : Math.min(idealStep, (maxFrac - minFrac) / (count - 1));
 
 	var iconOp = _entry.iconsOpacity;
 	var clipKey = (_clipBottomY !== undefined && _clipBottomY < 9000) ? Math.round(_clipBottomY) : 9999;
 	var sig = [
 		icons.join(','),
+		topDown ? 'TD' : 'BU',
 		_spec.isLeft ? 'L' : 'R',
 		_spec.apexX.toFixed(1),
 		_spec.halfH.toFixed(1),
 		_spec.straight ? 'S' : _spec.baseR.toFixed(1),
 		_radialShift.toFixed(1),
-		startFrac.toFixed(2),
+		minFrac.toFixed(2),
 		Math.round(iconOp * 100),
 		clipKey
 	].join('|');
@@ -778,7 +973,9 @@ QoL_MoraleBars.prototype.renderCurvedIconColumn = function( _container, _sigProp
 		var shown = 0;
 		for (var k = 0; k < count; ++k)
 		{
-			var frac = Math.min(maxFrac, startFrac + k * stepFrac);
+			var frac = topDown
+				? Math.max(minFrac, maxFrac - k * stepFrac)
+				: Math.min(maxFrac, minFrac + k * stepFrac);
 			var pt = this.curvePoint(_spec, _radialShift, frac);
 			if (_clipBottomY !== undefined && pt.y > _clipBottomY)
 				continue;
@@ -806,6 +1003,118 @@ QoL_MoraleBars.prototype.renderCurvedIconColumn = function( _container, _sigProp
 	}
 };
 
+// Helper: draws a crisp red (1-shot) or yellow (2-shot) exclamation mark into _svg at (_exX, _exY).
+QoL_MoraleBars.prototype.appendThreatExclamation = function( _svg, _exX, _exY, _threat, _ringed )
+{
+	var isOneShot = (_threat >= 2);
+	var fillCol = isOneShot ? '#ff2c24' : '#ffd526';
+	var glowCol = isOneShot ? 'rgba(255, 44, 36, 0.45)' : 'rgba(255, 213, 38, 0.35)';
+	var stemW = isOneShot ? 6.6 : 5.8;
+	var stemH = isOneShot ? 21.0 : 19.0;
+	var dotR = isOneShot ? 3.9 : 3.5;
+
+	_svg.appendChild(this.makeSvgEl('circle', {
+		cx: _exX.toFixed(2),
+		cy: _exY.toFixed(2),
+		r: isOneShot ? '16.5' : '15.0',
+		fill: glowCol
+	}));
+
+	if (_ringed)
+	{
+		_svg.appendChild(this.makeSvgEl('circle', {
+			cx: _exX.toFixed(2),
+			cy: _exY.toFixed(2),
+			r: isOneShot ? '18.5' : '17.0',
+			fill: 'none',
+			stroke: fillCol,
+			'stroke-width': '2.0',
+			'stroke-dasharray': '4.5,3.5'
+		}));
+	}
+
+	var topW = stemW * 0.56;
+	var botW = stemW * 0.36;
+	var stemTop = _exY - stemH * 0.68;
+	var stemBot = _exY + stemH * 0.32;
+	var stemPts = [
+		(_exX - topW).toFixed(2) + ',' + stemTop.toFixed(2),
+		(_exX + topW).toFixed(2) + ',' + stemTop.toFixed(2),
+		(_exX + botW).toFixed(2) + ',' + stemBot.toFixed(2),
+		(_exX - botW).toFixed(2) + ',' + stemBot.toFixed(2)
+	].join(' ');
+	_svg.appendChild(this.makeSvgEl('polygon', {
+		points: stemPts,
+		fill: fillCol,
+		stroke: '#000000',
+		'stroke-width': '2.2',
+		'stroke-linejoin': 'round'
+	}));
+
+	_svg.appendChild(this.makeSvgEl('circle', {
+		cx: _exX.toFixed(2),
+		cy: (stemBot + dotR + 3.4).toFixed(2),
+		r: dotR.toFixed(2),
+		fill: fillCol,
+		stroke: '#000000',
+		'stroke-width': '2.2'
+	}));
+};
+
+// Helper: draws a subtle ground reticle under a threatening enemy causing a hovered/move-preview '!'
+QoL_MoraleBars.prototype.appendThreatReticle = function( _svg, _threatHighlight )
+{
+	var isOneShot = (_threatHighlight >= 2);
+	var col = isOneShot ? '#ff332b' : '#ffd526';
+	var fillCol = isOneShot ? 'rgba(255, 44, 36, 0.16)' : 'rgba(255, 213, 38, 0.14)';
+	var cx = QoL_MoraleBars.CENTER;
+	var cy = QoL_MoraleBars.CENTER + 30.0;
+	var rx = 34.0;
+	var ry = 16.5;
+
+	_svg.appendChild(this.makeSvgEl('ellipse', {
+		cx: cx.toFixed(1),
+		cy: cy.toFixed(1),
+		rx: rx.toFixed(1),
+		ry: ry.toFixed(1),
+		fill: fillCol,
+		stroke: '#000000',
+		'stroke-width': '5.2',
+		'stroke-dasharray': '11,6'
+	}));
+	_svg.appendChild(this.makeSvgEl('ellipse', {
+		cx: cx.toFixed(1),
+		cy: cy.toFixed(1),
+		rx: rx.toFixed(1),
+		ry: ry.toFixed(1),
+		fill: 'none',
+		stroke: col,
+		'stroke-width': '2.8',
+		'stroke-dasharray': '11,6'
+	}));
+
+	var ticks = [
+		[cx - rx - 5, cy, cx - rx + 4, cy],
+		[cx + rx - 4, cy, cx + rx + 5, cy],
+		[cx, cy - ry - 4, cx, cy - ry + 3],
+		[cx, cy + ry - 3, cx, cy + ry + 4]
+	];
+	for (var i = 0; i < ticks.length; ++i)
+	{
+		var tk = ticks[i];
+		_svg.appendChild(this.makeSvgEl('line', {
+			x1: tk[0].toFixed(1), y1: tk[1].toFixed(1),
+			x2: tk[2].toFixed(1), y2: tk[3].toFixed(1),
+			stroke: '#000000', 'stroke-width': '4.2', 'stroke-linecap': 'round'
+		}));
+		_svg.appendChild(this.makeSvgEl('line', {
+			x1: tk[0].toFixed(1), y1: tk[1].toFixed(1),
+			x2: tk[2].toFixed(1), y2: tk[3].toFixed(1),
+			stroke: col, 'stroke-width': '2.2', 'stroke-linecap': 'round'
+		}));
+	}
+};
+
 // Rebuilds SVG/icons in 260x260 local space ONLY when actor stats/facing/curve settings change.
 // NEVER called on camera drag or zoom!
 QoL_MoraleBars.prototype.renderEntryContent = function( _entry )
@@ -821,22 +1130,100 @@ QoL_MoraleBars.prototype.renderEntryContent = function( _entry )
 	var isLeft = _entry.facingRight;
 	var spec = this.buildCurveSpec(isLeft, _entry.offsetX, _entry.barLength, _entry.curvature);
 
-	// Position turn order number directly above the top of the current bar length
+	// Position turn order number above the character with configurable horizontal/vertical offsets
 	var topY = QoL_MoraleBars.CENTER - spec.halfH;
-	_entry.turnNum.css('bottom', (QoL_MoraleBars.CANVAS_SIZE - topY + 4) + 'px');
+	_entry.turnNum.css({
+		left: Math.round(QoL_MoraleBars.CENTER + _entry.turnOffX) + 'px',
+		bottom: Math.round(QoL_MoraleBars.CANVAS_SIZE - topY + 4 + _entry.turnOffY) + 'px'
+	});
+
+	// Minimal battlefield UI mode (or move-preview destination tile threat '!'): show NO bars, dots,
+	// Nine Lives, or icon columns — only threat '!' badges and threatening-enemy ground reticles.
+	if (_entry.minimalMode === true || _entry.isMovePreview === true)
+	{
+		var isMovePrev = (_entry.isMovePreview === true);
+		var collat = _entry.collateralThreat || 0;
+		var threat = Math.max(_entry.threatLevel || 0, collat);
+		var ringed = isMovePrev || (collat > 0);
+		var thHigh = _entry.threatHighlight || 0;
+		var minSig = (isMovePrev ? 'MP|' : 'MIN|') + threat + '|' + (ringed ? 'R' : 'N') + '|TH' + thHigh + '|' + (isLeft ? 'L' : 'R') + '|' + Math.round(_entry.offsetX * 10) + '|' + Math.round(_entry.opacity * 100);
+		if (_entry.svgSig !== minSig)
+		{
+			_entry.svgSig = minSig;
+			_entry.svgHost.empty();
+			if (threat >= 1 || thHigh >= 1)
+			{
+				var csM = QoL_MoraleBars.CANVAS_SIZE;
+				var svgM = this.makeSvgEl('svg', {
+					viewBox: '0 0 ' + csM + ' ' + csM,
+					width: csM,
+					height: csM
+				});
+				svgM.style.display = 'block';
+				svgM.style.overflow = 'visible';
+				svgM.style.pointerEvents = 'none';
+				svgM.style.opacity = '' + Math.max(0.88, _entry.opacity);
+
+				if (thHigh >= 1)
+					this.appendThreatReticle(svgM, thHigh);
+
+				if (threat >= 1)
+				{
+					var exX = isMovePrev ? QoL_MoraleBars.CENTER : spec.apexX;
+					var exY = isMovePrev ? (QoL_MoraleBars.CENTER - 4.0) : (QoL_MoraleBars.CENTER - 2.0);
+					this.appendThreatExclamation(svgM, exX, exY, threat, ringed);
+				}
+
+				_entry.svgHost[0].appendChild(svgM);
+			}
+		}
+
+		if (_entry.notchSig !== 'none')
+		{
+			_entry.notchSig = 'none';
+			_entry.notchHost.empty();
+			_entry.notchHost.css('display', 'none');
+		}
+		if (_entry.nineLivesSig !== 'none')
+		{
+			_entry.nineLivesSig = 'none';
+			_entry.nineLivesWrap.empty();
+			_entry.nineLivesWrap.css('display', 'none');
+		}
+		if (_entry.injurySig !== 'empty')
+		{
+			_entry.injurySig = 'empty';
+			_entry.injuryCol.empty();
+			_entry.injuryCol.css('display', 'none');
+		}
+		if (_entry.effectSig !== 'empty')
+		{
+			_entry.effectSig = 'empty';
+			_entry.effectCol.empty();
+			_entry.effectCol.css('display', 'none');
+		}
+		return;
+	}
 
 	// Terrain height-level ridge clipping (cuts off bottom fraction sitting behind a taller southern hill)
 	var clipBottomY = (_entry.terrainOcclude > 0.01)
 		? (topY + (1.0 - _entry.terrainOcclude) * (spec.halfH * 2.0))
 		: 9999;
 
-	var svgSig = _entry.drawSvgBars ? [
-		'SVG',
+	var moralePoly = this.buildMoraleFlagPoly(_entry);
+	var hasMoraleMask = (moralePoly !== null);
+	var fullCollat = _entry.collateralThreat || 0;
+	var fullThHigh = _entry.threatHighlight || 0;
+	var svgSig = (_entry.drawSvgBars || fullCollat > 0 || fullThHigh > 0) ? [
+		_entry.drawSvgBars ? 'SVG' : 'OVL',
+		'CT' + fullCollat,
+		'TH' + fullThHigh,
 		_entry.chunked ? 'C' : 'S',
 		isLeft ? 'L' : 'R',
 		_entry.capacity,
 		Math.round(_entry.barLength * 10),
 		Math.round(_entry.offsetX * 10),
+		Math.round(_entry.offsetY * 10),
 		Math.round(_entry.curvature * 100),
 		_entry.hp,
 		_entry.headArmor,
@@ -848,7 +1235,8 @@ QoL_MoraleBars.prototype.renderEntryContent = function( _entry )
 		Math.round(_entry.hpDmgAbs * 10),
 		_entry.hpLethal ? 'K' : '',
 		Math.round(_entry.opacity * 100),
-		Math.round(_entry.terrainOcclude * 100)
+		Math.round(_entry.terrainOcclude * 100),
+		hasMoraleMask ? (_entry.moraleBrush + ',' + Math.round(_entry.moraleOffX) + ',' + Math.round(_entry.moraleOffY) + ',' + Math.round(_entry.moraleScale * 100)) : ''
 	].join('|') : 'WORLD';
 
 	if (_entry.svgSig !== svgSig)
@@ -856,7 +1244,7 @@ QoL_MoraleBars.prototype.renderEntryContent = function( _entry )
 		_entry.svgSig = svgSig;
 		_entry.svgHost.empty();
 
-		if (_entry.drawSvgBars)
+		if (_entry.drawSvgBars || fullCollat > 0 || fullThHigh > 0)
 		{
 			var cs = QoL_MoraleBars.CANVAS_SIZE;
 			var svg = this.makeSvgEl('svg', {
@@ -867,94 +1255,93 @@ QoL_MoraleBars.prototype.renderEntryContent = function( _entry )
 			svg.style.display = 'block';
 			svg.style.overflow = 'visible';
 			svg.style.pointerEvents = 'none';
-			svg.style.opacity = '' + _entry.opacity;
+			svg.style.opacity = '' + (_entry.drawSvgBars ? _entry.opacity : Math.max(0.88, _entry.opacity));
 
-			var targetGroup = svg;
-			if (_entry.terrainOcclude > 0.01)
+			if (fullThHigh >= 1)
+				this.appendThreatReticle(svg, fullThHigh);
+
+			if (_entry.drawSvgBars)
 			{
-				var clipId = 'qol-mb-tc-' + _entry.id;
-				var defs = this.makeSvgEl('defs', null);
-				var clipPath = this.makeSvgEl('clipPath', { id: clipId });
-				clipPath.appendChild(this.makeSvgEl('rect', {
-					x: '0',
-					y: '0',
-					width: '' + cs,
-					height: Math.max(0, clipBottomY).toFixed(2)
-				}));
-				defs.appendChild(clipPath);
-				svg.appendChild(defs);
-				targetGroup = this.makeSvgEl('g', { 'clip-path': 'url(#' + clipId + ')' });
-				svg.appendChild(targetGroup);
+				// Outer arc (outside Health): Head Armor top half + gap + Body Armor bottom half
+				this.renderArcSection(svg, spec, {
+					chunked: _entry.chunked,
+					value: _entry.headArmor,
+					hadBefore: _entry.hadHeadArmor,
+					capacity: _entry.capacity,
+					radialShift: QoL_MoraleBars.ARMOR_SHIFT,
+					fracStart: 0.56,
+					fracEnd: 1.0,
+					fillColor: '#dce3ec',
+					topFillColor: '#f2f6fc',
+					backingColor: '#6c7684',
+					dmgColor: '#ffffff',
+					blinkDmg: true,
+					dmgAbs: _entry.headDmgAbs,
+					isLethal: false,
+					moralePoly: moralePoly,
+					clipBottomY: clipBottomY
+				});
+
+				this.renderArcSection(svg, spec, {
+					chunked: _entry.chunked,
+					value: _entry.bodyArmor,
+					hadBefore: _entry.hadBodyArmor,
+					capacity: _entry.capacity,
+					radialShift: QoL_MoraleBars.ARMOR_SHIFT,
+					fracStart: 0.0,
+					fracEnd: 0.44,
+					fillColor: '#9aa5b3',
+					topFillColor: '#bcc7d6',
+					backingColor: '#48515d',
+					dmgColor: '#ffffff',
+					blinkDmg: true,
+					dmgAbs: _entry.bodyDmgAbs,
+					isLethal: false,
+					moralePoly: moralePoly,
+					clipBottomY: clipBottomY
+				});
+
+				// Inner arc: Health (full curve; deeper crimson backing when > capacity)
+				this.renderArcSection(svg, spec, {
+					chunked: _entry.chunked,
+					value: _entry.hp,
+					hadBefore: true,
+					capacity: _entry.capacity,
+					radialShift: 0.0,
+					fracStart: 0.0,
+					fracEnd: 1.0,
+					fillColor: '#e62d26',
+					topFillColor: '#ff5238',
+					backingColor: '#7f1411',
+					dmgColor: '#ffd82b',
+					blinkDmg: false,
+					dmgAbs: _entry.hpDmgAbs,
+					isLethal: _entry.hpLethal,
+					moralePoly: moralePoly,
+					clipBottomY: clipBottomY
+				});
 			}
 
-			// Outer arc (outside Health): Head Armor top half + gap + Body Armor bottom half
-			this.renderArcSection(targetGroup, spec, {
-				chunked: _entry.chunked,
-				value: _entry.headArmor,
-				hadBefore: _entry.hadHeadArmor,
-				capacity: _entry.capacity,
-				radialShift: QoL_MoraleBars.ARMOR_SHIFT,
-				fracStart: 0.56,
-				fracEnd: 1.0,
-				fillColor: '#dce3ec',
-				topFillColor: '#f2f6fc',
-				backingColor: '#6c7684',
-				dmgColor: '#ffffff',
-				blinkDmg: true,
-				dmgAbs: _entry.headDmgAbs,
-				isLethal: false
-			});
-
-			this.renderArcSection(targetGroup, spec, {
-				chunked: _entry.chunked,
-				value: _entry.bodyArmor,
-				hadBefore: _entry.hadBodyArmor,
-				capacity: _entry.capacity,
-				radialShift: QoL_MoraleBars.ARMOR_SHIFT,
-				fracStart: 0.0,
-				fracEnd: 0.44,
-				fillColor: '#9aa5b3',
-				topFillColor: '#bcc7d6',
-				backingColor: '#48515d',
-				dmgColor: '#ffffff',
-				blinkDmg: true,
-				dmgAbs: _entry.bodyDmgAbs,
-				isLethal: false
-			});
-
-			// Inner arc: Health (full curve; deeper crimson backing when > capacity)
-			this.renderArcSection(targetGroup, spec, {
-				chunked: _entry.chunked,
-				value: _entry.hp,
-				hadBefore: true,
-				capacity: _entry.capacity,
-				radialShift: 0.0,
-				fracStart: 0.0,
-				fracEnd: 1.0,
-				fillColor: '#e62d26',
-				topFillColor: '#ff5238',
-				backingColor: '#7f1411',
-				dmgColor: '#ffd82b',
-				blinkDmg: false,
-				dmgAbs: _entry.hpDmgAbs,
-				isLethal: _entry.hpLethal
-			});
+			if (fullCollat >= 1)
+			{
+				this.appendThreatExclamation(svg, QoL_MoraleBars.CENTER, QoL_MoraleBars.CENTER - 42.0, fullCollat, true);
+			}
 
 			_entry.svgHost[0].appendChild(svg);
 		}
 	}
 
-	this.renderTurnNotch(_entry, spec, clipBottomY);
+	this.renderTurnNotch(_entry, spec, clipBottomY, moralePoly);
 	var hasNineLives = this.renderNineLives(_entry, spec, clipBottomY);
 
-	// 1. Injuries & bleeding column curved along the INSIDE of the Health bar (between Health bar and character)
-	var injStartFrac = hasNineLives ? 0.24 : 0.08;
-	this.renderCurvedIconColumn(_entry.injuryCol, 'injurySig', _entry, spec, _entry.injuryIcons, -14.0, injStartFrac, clipBottomY);
+	// 1. Injuries & bleeding column curved along the INSIDE of the Health bar (top-down, staying above Nine Lives)
+	var injMinFrac = hasNineLives ? 0.24 : 0.08;
+	this.renderCurvedIconColumn(_entry.injuryCol, 'injurySig', _entry, spec, _entry.injuryIcons, -14.0, injMinFrac, clipBottomY, true);
 
 	// 2. Active status effects column curved along the OUTSIDE of the Armor bar
 	var hasAnyArmorBar = (_entry.headArmor > 0 || _entry.hadHeadArmor || _entry.bodyArmor > 0 || _entry.hadBodyArmor);
 	var effectShift = hasAnyArmorBar ? (QoL_MoraleBars.ARMOR_SHIFT + 13.5) : 13.5;
-	this.renderCurvedIconColumn(_entry.effectCol, 'effectSig', _entry, spec, _entry.effectIcons, effectShift, 0.08, clipBottomY);
+	this.renderCurvedIconColumn(_entry.effectCol, 'effectSig', _entry, spec, _entry.effectIcons, effectShift, 0.08, clipBottomY, false);
 };
 
 // Pure GPU transform update: zero DOM rebuilds, zero layout reflows, sub-pixel accurate.
@@ -991,6 +1378,12 @@ QoL_MoraleBars.prototype.applyTransform = function( _entry )
 		_entry.lastTransform = tf;
 		_entry.rootEl.style.webkitTransform = tf;
 		_entry.rootEl.style.transform = tf;
+	}
+
+	if (_entry.lastZIndex !== _entry.zIndex)
+	{
+		_entry.lastZIndex = _entry.zIndex;
+		_entry.rootEl.style.zIndex = '' + _entry.zIndex;
 	}
 
 	if (_entry.turnOrder > 0)
@@ -1050,7 +1443,15 @@ QoL_MoraleBars.prototype.setEntries = function( _entries )
 		entry.wx = (data.wx !== undefined && data.wx !== null) ? data.wx : 0;
 		entry.wy = (data.wy !== undefined && data.wy !== null) ? data.wy : 0;
 		entry.tileLevel = (data.tileLevel !== undefined && data.tileLevel !== null) ? data.tileLevel : 0;
+		entry.zIndex = (typeof data.zIndex === 'number') ? data.zIndex : 1000;
 		entry.facingRight = (data.facingRight === true);
+		entry.minimalMode = (data.minimalMode === true);
+		entry.isMovePreview = (data.isMovePreview === true);
+		entry.threatLevel = (typeof data.threatLevel === 'number') ? data.threatLevel : 0;
+		entry.collateralThreat = (typeof data.collateralThreat === 'number') ? data.collateralThreat : 0;
+		entry.threatHighlight = (typeof data.threatHighlight === 'number') ? data.threatHighlight : 0;
+		entry.turnOffX = (typeof data.turnOffX === 'number') ? data.turnOffX : 0.0;
+		entry.turnOffY = (typeof data.turnOffY === 'number') ? data.turnOffY : 0.0;
 		entry.drawSvgBars = (data.drawSvgBars !== false);
 		entry.chunked = (data.chunked !== false);
 		entry.terrainOcclude = (typeof data.terrainOcclude === 'number') ? data.terrainOcclude : 0.0;
@@ -1059,6 +1460,7 @@ QoL_MoraleBars.prototype.setEntries = function( _entries )
 		entry.capacity = (data.capacity !== undefined && data.capacity !== null && data.capacity >= 10) ? data.capacity : 120;
 		entry.barLength = (data.barLength !== undefined && data.barLength !== null && data.barLength > 10) ? data.barLength : 68.0;
 		entry.offsetX = (data.offsetX !== undefined && data.offsetX !== null) ? data.offsetX : 50.0;
+		entry.offsetY = (data.offsetY !== undefined && data.offsetY !== null) ? data.offsetY : this.mCam.offsetY;
 		entry.curvature = (data.curvature !== undefined && data.curvature !== null) ? data.curvature : 0.15;
 		entry.headArmor = (data.headArmor !== undefined && data.headArmor !== null && data.headArmor > 0) ? data.headArmor : 0;
 		entry.bodyArmor = (data.bodyArmor !== undefined && data.bodyArmor !== null && data.bodyArmor > 0) ? data.bodyArmor : 0;
@@ -1069,14 +1471,22 @@ QoL_MoraleBars.prototype.setEntries = function( _entries )
 		entry.hpDmgAbs = (data.hpDmgAbs > 0) ? data.hpDmgAbs : 0;
 		entry.hpLethal = (data.hpLethal === true);
 		entry.nineLivesIcon = (typeof data.nineLivesIcon === 'string') ? data.nineLivesIcon : '';
+		entry.moraleBrush = (typeof data.moraleBrush === 'string') ? data.moraleBrush : '';
+		entry.moraleOffX = (typeof data.moraleOffX === 'number') ? data.moraleOffX : 0.0;
+		entry.moraleOffY = (typeof data.moraleOffY === 'number') ? data.moraleOffY : 0.0;
+		entry.moraleScale = (typeof data.moraleScale === 'number' && data.moraleScale > 0) ? data.moraleScale : 1.0;
 		entry.injuryIcons = jQuery.isArray(data.injuryIcons) ? data.injuryIcons : [];
 		entry.effectIcons = jQuery.isArray(data.effectIcons) ? data.effectIcons : [];
 
+		var prevTurnOrder = entry.turnOrder;
 		var turnOrder = (data.turnOrder !== undefined && data.turnOrder !== null) ? data.turnOrder : 0;
 		entry.turnOrder = turnOrder;
+		entry.waited = (data.waited === true);
 		entry.turnNotchFrac = (data.turnNotchFrac !== undefined && data.turnNotchFrac !== null) ? data.turnNotchFrac : -1;
 		if (turnOrder > 0)
 		{
+			if (prevTurnOrder <= 0)
+				entry.lastTurnFontPx = 0;
 			var turnText = '' + turnOrder + (data.waited === true ? '*' : '');
 			entry.turnNum
 				.text(turnText)
@@ -1124,6 +1534,9 @@ QoL_MoraleBars.prototype.updateCamera = function( _cam )
 	if (this.mCachedCenterX <= 0 || this.mCachedCenterY <= 0)
 		this.refreshCenter();
 
+	var prevLevel = this.mCam.level;
+	var prevOffsetY = this.mCam.offsetY;
+
 	this.mCam.camX = _cam.camX;
 	this.mCam.camY = _cam.camY;
 	this.mCam.zoom = (_cam.zoom > 0) ? _cam.zoom : 1.0;
@@ -1131,6 +1544,18 @@ QoL_MoraleBars.prototype.updateCamera = function( _cam )
 	this.mCam.uiScale = (_cam.uiScale > 0) ? _cam.uiScale : 1.0;
 	this.mCam.offsetY = (_cam.offsetY !== undefined && _cam.offsetY !== null) ? _cam.offsetY : 28.0;
 	this.mCam.turnFontScale = (_cam.turnFontScale > 0) ? _cam.turnFontScale : 0.8;
+
+	if (this.mCam.level !== prevLevel || Math.abs(this.mCam.offsetY - prevOffsetY) > 0.05)
+	{
+		var allKeys = Object.keys(this.mItems);
+		for (var j = 0; j < allKeys.length; ++j)
+		{
+			var it = this.mItems[allKeys[j]];
+			it.offsetY = this.mCam.offsetY;
+			if (it.moraleBrush)
+				this.renderEntryContent(it);
+		}
+	}
 
 	if (jQuery.isArray(_cam.moved))
 	{
@@ -1143,6 +1568,8 @@ QoL_MoraleBars.prototype.updateCamera = function( _cam )
 				entry.wx = m.wx;
 				entry.wy = m.wy;
 				entry.tileLevel = m.tileLevel;
+				if (typeof m.zIndex === 'number')
+					entry.zIndex = m.zIndex;
 				var nextFacing = (m.facingRight === true);
 				if (entry.facingRight !== nextFacing)
 				{

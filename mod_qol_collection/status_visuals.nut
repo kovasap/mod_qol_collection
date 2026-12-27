@@ -377,7 +377,6 @@
 			overwhelmed = 0,
 			goblinPoison = false,
 			spiderPoison = false,
-			bleeding = 0,
 			shellshocked = false,
 			debilitated = false,
 			taunted = false,
@@ -444,15 +443,6 @@
 				if (_flags.poison && !sk.isHidden())
 				{
 					res.spiderPoison = true;
-					res.any = true;
-				}
-			}
-			else if (id == "effects.bleeding")
-			{
-				if (_flags.bleeding && !sk.isHidden())
-				{
-					if (res.bleeding < 4)
-						++res.bleeding;
 					res.any = true;
 				}
 			}
@@ -690,7 +680,6 @@
 			staggered = this.isEnabled("StatusVis_Staggered"),
 			overwhelmed = this.isEnabled("StatusVis_Overwhelmed"),
 			poison = this.isEnabled("StatusVis_Poison"),
-			bleeding = this.isEnabled("StatusVis_Bleeding"),
 			shellshocked = this.isEnabled("StatusVis_Shellshocked"),
 			debilitated = this.isEnabled("StatusVis_Debilitated"),
 			taunt = this.isEnabled("StatusVis_Taunt"),
@@ -806,7 +795,6 @@
 						overwhelmed = st.overwhelmed,
 						goblinPoison = st.goblinPoison,
 						spiderPoison = st.spiderPoison,
-						bleeding = st.bleeding,
 						shellshocked = st.shellshocked,
 						debilitated = st.debilitated,
 						taunted = st.taunted,
@@ -835,7 +823,6 @@
 						+ st.overwhelmed
 						+ (st.goblinPoison ? "G" : "")
 						+ (st.spiderPoison ? "S" : "")
-						+ "b" + st.bleeding
 						+ (st.shellshocked ? "H" : "")
 						+ (st.debilitated ? "D" : "")
 						+ (st.taunted ? "T" : "")
@@ -920,24 +907,19 @@
 		}
 	}
 
-	function syncPositionsNow()
+	function collectCameraSyncDelta( _camera, _camPos, _uiScale, _nav )
 	{
 		if (this.__State == null)
-			return;
+			return null;
 		local s = this.__State;
 		if (!s.HasEntries)
-			return;
+			return null;
 		if (!this.isBattleUIVisible())
-			return;
+			return null;
 
 		try
 		{
-			local camera = ::Tactical.getCamera();
-			local camPos = camera.getPos();
-			local uiScale = ::Settings.getVideoMode().UIScale;
-			local nav = ::Tactical.getNavigator();
-
-			local posKey = format("%f,%f,%f,%i,%f", camPos.X, camPos.Y, camera.Zoom, camera.Level, uiScale);
+			local posKey = format("%f,%f,%f,%i,%f", _camPos.X, _camPos.Y, _camera.Zoom, _camera.Level, _uiScale);
 			local moved = null;
 
 			foreach (item in s.TrackedActors)
@@ -951,7 +933,7 @@
 				if (tile == null)
 					continue;
 
-				local isTravelling = nav.isTravelling(a);
+				local isTravelling = _nav.isTravelling(a);
 				local facingRight = a.isAlliedWithPlayer();
 				local worldPos = tile.Pos;
 				if (isTravelling)
@@ -990,19 +972,36 @@
 			if (posKey != s.LastPositionKey)
 			{
 				s.LastPositionKey = posKey;
-				this.callJS("QoL_updateStatusVisualsCamera", {
-					camX = camPos.X,
-					camY = camPos.Y,
-					zoom = camera.Zoom,
-					level = camera.Level,
-					uiScale = uiScale,
+				return {
 					moved = moved
-				});
+				};
 			}
 		}
 		catch (err)
 		{
 			::logError("QoLCollection StatusVisuals sync error: " + err);
+		}
+		return null;
+	}
+
+	function syncPositionsNow()
+	{
+		if (this.__State == null || !this.__State.HasEntries || !this.isBattleUIVisible())
+			return;
+		local camera = ::Tactical.getCamera();
+		local camPos = camera.getPos();
+		local uiScale = ::Settings.getVideoMode().UIScale;
+		local delta = this.collectCameraSyncDelta(camera, camPos, uiScale, ::Tactical.getNavigator());
+		if (delta != null)
+		{
+			this.callJS("QoL_updateStatusVisualsCamera", {
+				camX = camPos.X,
+				camY = camPos.Y,
+				zoom = camera.Zoom,
+				level = camera.Level,
+				uiScale = uiScale,
+				moved = delta.moved
+			});
 		}
 	}
 };

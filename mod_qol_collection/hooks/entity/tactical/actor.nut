@@ -61,9 +61,39 @@
 
 	q.onDamageReceived = @(__original) { function onDamageReceived( _attacker, _skill, _hitInfo )
 	{
+		local captureFloat = false;
+		local preHp = 0.0;
+		local preArmor = 0.0;
+		local bodyPart = ::Const.BodyPart.Body;
+		local tileX = 0.0;
+		local tileY = 0.0;
+		local tileLevel = 0;
+
+		if (::Tactical.isActive()
+			&& ("FloatingDamage" in ::QoLCollection) && (::QoLCollection.FloatingDamage.isEnabled() || ::QoLCollection.FloatingDamage.isStatusEnabled())
+			&& _hitInfo != null && ::QoLCollection.FloatingDamage.isAttackHit(this, _attacker, _skill)
+			&& this.isAlive() && this.isPlacedOnMap() && !this.isHiddenToPlayer())
+		{
+			local tile = this.getTile();
+			if (tile != null && tile.IsVisibleForPlayer)
+			{
+				captureFloat = true;
+				preHp = this.getHitpoints().tofloat();
+				bodyPart = ("BodyPart" in _hitInfo) ? _hitInfo.BodyPart : ::Const.BodyPart.Body;
+				preArmor = this.getArmor(bodyPart).tofloat();
+				tileX = tile.Pos.X;
+				tileY = tile.Pos.Y;
+				tileLevel = tile.Level;
+			}
+		}
+
 		local ret = __original(_attacker, _skill, _hitInfo);
 		if (::Tactical.isActive())
 		{
+			if (captureFloat)
+			{
+				::QoLCollection.FloatingDamage.onDamageReceived(this, _attacker, _skill, _hitInfo, preHp, preArmor, bodyPart, tileX, tileY, tileLevel);
+			}
 			::QoLCollection.MoraleBars.markDirty();
 			::QoLCollection.StatusVisuals.markDirty();
 		}
@@ -76,6 +106,31 @@
 		if (::Tactical.isActive())
 			::QoLCollection.MoraleBars.markDirty();
 	}}.setHitpoints;
+
+	q.setMoraleState = @(__original) { function setMoraleState( _m )
+	{
+		local oldMorale = this.m.MoraleState;
+		__original(_m);
+		if (::Tactical.isActive())
+		{
+			if ("FloatingDamage" in ::QoLCollection && oldMorale != this.m.MoraleState)
+				::QoLCollection.FloatingDamage.onMoraleChanged(this, oldMorale, this.m.MoraleState);
+			::QoLCollection.MoraleBars.markDirty();
+		}
+	}}.setMoraleState;
+
+	q.checkMorale = @(__original) { function checkMorale( _change, _difficulty, _type = ::Const.MoraleCheckType.Default, _showIconBeforeMoraleIcon = "", _noNewLine = false )
+	{
+		local oldMorale = this.m.MoraleState;
+		local ret = __original(_change, _difficulty, _type, _showIconBeforeMoraleIcon, _noNewLine);
+		if (::Tactical.isActive())
+		{
+			if ("FloatingDamage" in ::QoLCollection && oldMorale != this.m.MoraleState)
+				::QoLCollection.FloatingDamage.onMoraleChanged(this, oldMorale, this.m.MoraleState);
+			::QoLCollection.MoraleBars.markDirty();
+		}
+		return ret;
+	}}.checkMorale;
 
 	q.onFactionChanged = @(__original) { function onFactionChanged()
 	{
@@ -98,7 +153,7 @@
 	{
 		local ret = __original();
 		if ("MoraleBars" in ::QoLCollection)
-			return ::QoLCollection.MoraleBars.appendWorldSpriteIgnores(ret);
+			return ::QoLCollection.MoraleBars.appendWorldSpriteIgnores(ret, this);
 		return ret;
 	}}.getImagePath;
 
@@ -130,32 +185,16 @@
 		__original(_killer, _skill, _tile, _fatalityType);
 	}}.onDeath;
 
-	// Override Hardened's attack hit-chance overlay so it never duplicates over our hit-chance label.
+	// Suppress Hardened's attack hit-chance overlay whenever QoL's or Reforged's overlay is active
+	// so its large-font numbers never duplicate underneath Reforged's or QoL's labels.
 	// Note: in Modern Hooks, `q` does not reflect new slots added by other mods via `in q`, so check hasMod.
 	if (::Hooks.hasMod("mod_hardened"))
 	{
 		q.HD_toggleHitchanceOverlay = @(__original) { function HD_toggleHitchanceOverlay( _skillId )
 		{
-			if (::QoLCollection.HitchanceOverlay.isAnyOverlayEnabled())
+			if (::QoLCollection.HitchanceOverlay.shouldSuppressHardenedOverlay())
 			{
-				if (("Hardened" in ::getroottable()) && ::Hardened != null && ("Private" in ::Hardened) && ::Hardened.Private != null)
-				{
-					::Hardened.Private.IsPreviewingAttackWithHitChance = false;
-				}
-				if (::Tactical.isActive())
-				{
-					foreach (actor in ::Tactical.Entities.getAllInstancesAsArray())
-					{
-						if (actor != null && ("HD_ChanceToBeHit" in actor.m))
-							actor.m.HD_ChanceToBeHit = null;
-					}
-					if (("State" in ::Tactical) && ::Tactical.State != null && ::Tactical.State.m.TacticalScreen != null)
-					{
-						local oo = ::Tactical.State.m.TacticalScreen.getOrientationOverlayModule();
-						if (oo != null && ("HD_fullUpdateHitchanceOverlays" in oo))
-							oo.HD_fullUpdateHitchanceOverlays();
-					}
-				}
+				::QoLCollection.HitchanceOverlay.clearHardenedHitchanceOverlay();
 				::QoLCollection.HitchanceOverlay.markDirty(true);
 				return;
 			}

@@ -303,48 +303,6 @@ QoL_StatusVisuals.prototype.drawSpiderPoison = function( _svg, _dir )
 	}
 };
 
-// 4. Bleeding: falling glossy crimson blood teardrops scaled by stack count
-QoL_StatusVisuals.prototype.drawBleeding = function( _svg, _dir, _stacks )
-{
-	var cx = QoL_StatusVisuals.CENTER;
-	var drops = [
-		{ x: -11, y: 105, cls: 'qol-sv-drip-1', s: 1.0 },
-		{ x: 11, y: 108, cls: 'qol-sv-drip-2', s: 0.95 },
-		{ x: -2, y: 114, cls: 'qol-sv-drip-3', s: 1.08 },
-		{ x: -17, y: 112, cls: 'qol-sv-drip-4', s: 0.9 },
-		{ x: 16, y: 103, cls: 'qol-sv-drip-2', s: 1.05 }
-	];
-	var count = Math.max(2, Math.min(5, _stacks + 1));
-	for (var i = 0; i < count; ++i)
-	{
-		var dr = drops[i];
-		var g = this.makeSvgEl('g', { 'class': dr.cls });
-		var bx = cx + _dir * dr.x;
-		var by = dr.y;
-		var r = 3.0 * dr.s;
-		var d = 'M ' + bx.toFixed(1) + ' ' + (by - r * 1.75).toFixed(1)
-			+ ' C ' + (bx + r * 1.05).toFixed(1) + ' ' + (by + r * 0.1).toFixed(1)
-			+ ' ' + (bx + r * 0.95).toFixed(1) + ' ' + (by + r * 1.55).toFixed(1)
-			+ ' ' + bx.toFixed(1) + ' ' + (by + r * 1.65).toFixed(1)
-			+ ' C ' + (bx - r * 0.95).toFixed(1) + ' ' + (by + r * 1.55).toFixed(1)
-			+ ' ' + (bx - r * 1.05).toFixed(1) + ' ' + (by + r * 0.1).toFixed(1)
-			+ ' ' + bx.toFixed(1) + ' ' + (by - r * 1.75).toFixed(1) + ' Z';
-		g.appendChild(this.makeSvgEl('path', {
-			d: d,
-			fill: '#e61717',
-			stroke: '#3b0404',
-			'stroke-width': '1.15'
-		}));
-		g.appendChild(this.makeSvgEl('circle', {
-			cx: (bx - 0.8).toFixed(1),
-			cy: (by + 1.0).toFixed(1),
-			r: '0.85',
-			fill: '#ff9a9a'
-		}));
-		_svg.appendChild(g);
-	}
-};
-
 // 5. Shellshocked: pulsing concentric acoustic shockwave arcs beside both ears
 QoL_StatusVisuals.prototype.drawShellshocked = function( _svg )
 {
@@ -898,7 +856,6 @@ QoL_StatusVisuals.prototype.buildContentSig = function( _d )
 		+ '|' + (_d.overwhelmed || 0)
 		+ '|' + (_d.goblinPoison ? '1' : '0')
 		+ '|' + (_d.spiderPoison ? '1' : '0')
-		+ '|' + (_d.bleeding || 0)
 		+ '|' + (_d.shellshocked ? '1' : '0')
 		+ '|' + (_d.debilitated ? '1' : '0')
 		+ '|' + (_d.taunted ? '1' : '0')
@@ -983,8 +940,6 @@ QoL_StatusVisuals.prototype.renderEntry = function( _entry )
 		this.drawGoblinPoison(svg, dir);
 	if (d.spiderPoison)
 		this.drawSpiderPoison(svg, dir);
-	if (d.bleeding > 0)
-		this.drawBleeding(svg, dir, d.bleeding);
 	if (d.cursed)
 		this.drawCursed(svg, dir);
 
