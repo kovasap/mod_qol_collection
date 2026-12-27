@@ -2235,6 +2235,7 @@
 			local showBarNotch = !minimalMode && ::QoLCollection.getSetting("TurnOrderShowBarDot") != false;
 			local turnFontScale = this.getTurnOrderScale();
 			local turnOffX = this.getTurnOrderOffsetX();
+			local turnOffRelative = ::QoLCollection.getSetting("MoraleBarsTurnOrderOffsetRelative") == true;
 			local turnOffY = this.getTurnOrderOffsetY();
 			local hideTrees = ::Settings.getTempGameplaySettings().HideTrees == true;
 
@@ -2357,11 +2358,11 @@
 				local nextWorldActors = {};
 				local nextBlinkSprites = [];
 				local contentKey = format(
-					"%i|%.2f|%.2f|%i|%.1f|%.1f|%.1f|%.2f|%i|%i|%i|%i|%i|%i|%i|%i|%.2f|%.1f|%.1f|%i|%i",
+					"%i|%.2f|%.2f|%i|%.1f|%.1f|%.1f|%.2f|%i|%i|%i|%i|%i|%i|%i|%i|%.2f|%.1f|%i|%.1f|%i|%i",
 					minimalMode ? 1 : 0, opacity, iconsOpacity, arcCapacity, barLength, offsetX, offsetY, curvature,
 					chunked ? 1 : 0, occludeTerrain ? 1 : 0, occludeFoliage ? 1 : 0,
 					drawInWorld ? 1 : 0, showInjuries ? 1 : 0, showEffects ? 1 : 0,
-					showTurnOrder ? 1 : 0, showBarNotch ? 1 : 0, turnFontScale, turnOffX, turnOffY,
+					showTurnOrder ? 1 : 0, showBarNotch ? 1 : 0, turnFontScale, turnOffX, turnOffRelative ? 1 : 0, turnOffY,
 					camera.Level, hideTrees ? 1 : 0
 				);
 				local posKey = format("%f,%f,%f,%i,%f,%.2f,%.1f", camPos.X, camPos.Y, camera.Zoom, camera.Level, uiScale, turnFontScale, offsetY);
@@ -2505,7 +2506,7 @@
 						uiScale = uiScale,
 						offsetY = offsetY,
 						turnFontScale = turnFontScale,
-						turnOffX = turnOffX,
+						turnOffX = turnOffRelative ? (facingRight ? turnOffX : -turnOffX) : turnOffX,
 						turnOffY = turnOffY,
 						minimalMode = minimalMode,
 						threatLevel = threatLevel,

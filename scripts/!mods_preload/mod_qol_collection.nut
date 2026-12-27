@@ -39,6 +39,7 @@
 		ShowTurnOrderAboveMoraleBars = false,
 		MoraleBarsTurnOrderScale = 0.8,
 		MoraleBarsTurnOrderOffsetX = 0,
+		MoraleBarsTurnOrderOffsetRelative = false,
 		MoraleBarsTurnOrderOffsetY = 0,
 		TurnOrderShowBarDot = true,
 		TintEndedTurnCharacters = true,

@@ -255,7 +255,14 @@ barsPage.addRangeSetting(
 	60,
 	2,
 	"Turn Order Number Horizontal Offset",
-	"Shift the turn order numbers left (negative) or right (positive) relative to the character center (0 = centered)."
+	"Shift the turn order numbers left (negative) or right (positive) relative to the character center (0 = centered). When 'Relative to Character Facing' is enabled, negative values move the number behind the character (left for friendlies, right for enemies) and positive values move it in front."
+).addAfterChangeCallback(onSettingChanged);
+
+barsPage.addBooleanSetting(
+	"MoraleBarsTurnOrderOffsetRelative",
+	::QoLCollection.Defaults.MoraleBarsTurnOrderOffsetRelative,
+	"Turn Order Horizontal Offset Relative to Facing",
+	"Mirror the Turn Order Number Horizontal Offset for enemies so negative values place the number behind every character (left for friendlies, right for enemies) and positive values place it in front."
 ).addAfterChangeCallback(onSettingChanged);
 
 barsPage.addRangeSetting(
