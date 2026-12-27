@@ -3,6 +3,8 @@
 A savegame-compatible, freely removable collection of tactical and roster
 Quality-of-Life improvements for Battle Brothers.
 
+An overview of this mod and some others I've been working on can be found at https://www.youtube.com/watch?v=g02Lj_zP2b8.  This might be outdated as I change things.
+
 ![Tactical Combat Overview](example.png)
 *Tactical combat: chunked curved health
 & armor bars with yellow damage previews, sliding yellow turn-order dots, Nine
