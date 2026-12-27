@@ -700,10 +700,11 @@
 			});
 		}
 
-		// 2. Add all MSU keybinds (Vanilla, Extra Keybinds mod, Reforged, Hardened, and other MSU mods)
+		// 2. Add all MSU keybinds (Vanilla, Reforged, Hardened, and other active MSU mods).
+		// Skip mod_extra_keybinds since QoL Collection disables it and provides all of its actions natively.
 		if (this.hasMSU())
 		{
-			local modOrder = ["vanilla", "mod_extra_keybinds", "mod_reforged", "mod_hardened"];
+			local modOrder = ["vanilla", "mod_reforged", "mod_hardened"];
 			local seenMod = {};
 			foreach (m in modOrder)
 				seenMod[m] <- true;
@@ -716,7 +717,7 @@
 			}
 			foreach (m, _tbl in ::MSU.System.Keybinds.KeybindsByMod)
 			{
-				if (!(m in seenMod) && m != ::QoLCollection.ID)
+				if (!(m in seenMod) && m != ::QoLCollection.ID && m != "mod_extra_keybinds")
 					allMods.push(m);
 			}
 
@@ -1158,7 +1159,7 @@
 		// Reset Vanilla & Extra Keybinds MSU keybinds
 		if (this.hasMSU())
 		{
-			local resetMods = ["vanilla", "mod_extra_keybinds", "mod_reforged", "mod_hardened"];
+			local resetMods = ["vanilla", "mod_reforged", "mod_hardened"];
 			local toExport = [];
 			foreach (modID in resetMods)
 			{
@@ -1890,3 +1891,92 @@
 };
 
 ::QoLCollection.Keybinds.init();
+
+// Cleanly disables mod_extra_keybinds at runtime while QoL Collection is installed & active,
+// without overwriting the user's persisted mod_extra_keybinds config on disk.
+::QoLCollection.__ExtraKeybindsDisabledLogged <- false;
+::QoLCollection.disableExtraKeybindsMod <- function( _lockSettings = false )
+{
+	if (!("Hooks" in ::getroottable()) || ::Hooks == null || !::Hooks.hasMod("mod_extra_keybinds"))
+		return;
+
+	local removedBinds = 0;
+	local disabledSettings = 0;
+
+	if (("MSU" in ::getroottable()) && ::MSU != null && ("System" in ::MSU))
+	{
+		// 1. Remove every SQ and JS keybind registered by mod_extra_keybinds so none of them can fire
+		if ("Keybinds" in ::MSU.System && ::MSU.System.Keybinds != null
+			&& "mod_extra_keybinds" in ::MSU.System.Keybinds.KeybindsByMod)
+		{
+			local kbTable = ::MSU.System.Keybinds.KeybindsByMod["mod_extra_keybinds"];
+			if (kbTable != null)
+			{
+				local ids = [];
+				foreach (id, _kb in kbTable)
+					ids.push(id);
+
+				foreach (id in ids)
+				{
+					try
+					{
+						::MSU.System.Keybinds.remove("mod_extra_keybinds", id);
+						++removedBinds;
+					}
+					catch (err)
+					{
+					}
+				}
+			}
+		}
+
+		// 2. Disable mod_extra_keybinds settings in memory (Persistence=false so uninstalling QoL restores them)
+		if ("ModSettings" in ::MSU.System && ::MSU.System.ModSettings != null
+			&& ::MSU.System.ModSettings.hasPanel("mod_extra_keybinds"))
+		{
+			local panel = ::MSU.System.ModSettings.getPanel("mod_extra_keybinds");
+			local lockMsg = "Disabled while QoL Collection is active (replaced by QoL Collection Keybinds & Bag Quick-Swap Bar).";
+			local pages = ("getPages" in panel) ? panel.getPages() : null;
+			if (pages != null)
+			{
+				foreach (page in pages)
+				{
+					local els = ("getAllElementsAsArray" in page) ? page.getAllElementsAsArray() : [];
+					foreach (el in els)
+					{
+						try
+						{
+							if (el == null)
+								continue;
+							if (el instanceof ::MSU.Class.BooleanSetting)
+							{
+								if (!el.isLocked())
+									el.set(false, true, false, false, false, false);
+								if (_lockSettings && !el.isLocked())
+									el.lock(lockMsg);
+								++disabledSettings;
+							}
+							else if (el instanceof ::MSU.Class.KeybindSetting)
+							{
+								if (!el.isLocked())
+									el.set("", true, false, false, false, false);
+								if (_lockSettings && !el.isLocked())
+									el.lock(lockMsg);
+								++disabledSettings;
+							}
+						}
+						catch (err)
+						{
+						}
+					}
+				}
+			}
+		}
+	}
+
+	if (!::QoLCollection.__ExtraKeybindsDisabledLogged)
+	{
+		::QoLCollection.__ExtraKeybindsDisabledLogged = true;
+		::logInfo(format("QoLCollection: Disabled mod_extra_keybinds at runtime (keybinds removed=%i, settings disabled=%i)", removedBinds, disabledSettings));
+	}
+};

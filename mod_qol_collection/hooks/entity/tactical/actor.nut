@@ -109,26 +109,16 @@
 
 	q.setMoraleState = @(__original) { function setMoraleState( _m )
 	{
-		local oldMorale = this.m.MoraleState;
 		__original(_m);
 		if (::Tactical.isActive())
-		{
-			if ("FloatingDamage" in ::QoLCollection && oldMorale != this.m.MoraleState)
-				::QoLCollection.FloatingDamage.onMoraleChanged(this, oldMorale, this.m.MoraleState);
 			::QoLCollection.MoraleBars.markDirty();
-		}
 	}}.setMoraleState;
 
 	q.checkMorale = @(__original) { function checkMorale( _change, _difficulty, _type = ::Const.MoraleCheckType.Default, _showIconBeforeMoraleIcon = "", _noNewLine = false )
 	{
-		local oldMorale = this.m.MoraleState;
 		local ret = __original(_change, _difficulty, _type, _showIconBeforeMoraleIcon, _noNewLine);
 		if (::Tactical.isActive())
-		{
-			if ("FloatingDamage" in ::QoLCollection && oldMorale != this.m.MoraleState)
-				::QoLCollection.FloatingDamage.onMoraleChanged(this, oldMorale, this.m.MoraleState);
 			::QoLCollection.MoraleBars.markDirty();
-		}
 		return ret;
 	}}.checkMorale;
 

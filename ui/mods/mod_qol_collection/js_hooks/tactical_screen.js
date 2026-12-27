@@ -690,14 +690,17 @@ if (typeof TacticalScreenTurnSequenceBarModule !== 'undefined')
 		{
 			var s = slots[i];
 			var slotEl = $('<div class="qol-bag-slot"/>');
-			slotEl.append($('<span class="qol-bag-slot-num"/>').text('' + (s.slot + 1)));
 
 			if (s.empty === true)
 			{
 				slotEl.addClass('qol-bag-empty');
+				slotEl.append($('<span class="qol-bag-slot-num"/>').text('' + (s.slot + 1)));
 				col.append(slotEl);
 				continue;
 			}
+
+			slotEl.append($('<div class="qol-bag-hover"/>'));
+			slotEl.append($('<span class="qol-bag-slot-num"/>').text('' + (s.slot + 1)));
 
 			if (typeof s.icon === 'string' && s.icon.length > 0)
 			{

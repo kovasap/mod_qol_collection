@@ -51,6 +51,8 @@
 		::QoLCollection.BagSwapBar.reset();
 		::QoLCollection.EndedTurnTint.reset("initMap");
 		::QoLCollection.Keybinds.loadPersistence();
+		if ("disableExtraKeybindsMod" in ::QoLCollection)
+			::QoLCollection.disableExtraKeybindsMod(true);
 		::QoLCollection.Keybinds.resetLiveKeys();
 		::QoLCollection.Keybinds.cancelCapture(false);
 		__original();

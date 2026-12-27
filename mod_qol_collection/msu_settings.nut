@@ -416,8 +416,8 @@ visualsPage.addBooleanSetting(
 visualsPage.addBooleanSetting(
 	"EnableFloatingStatusPopups",
 	::QoLCollection.Defaults.EnableFloatingStatusPopups,
-	"Floating Combat Event Popups (Stun / Injury / Morale)",
-	"Float lightweight animated callouts off characters for key combat events: injuries inflicted, morale changes (Wavering, Fleeing, Confident), and major debuffs (Stunned, Dazed, Staggered, Netted, Rooted, Disarmed, Poisoned, Asleep, Charmed)."
+	"Floating Combat Event Popups (Stun / Injury / Debuffs)",
+	"Float lightweight animated callouts off characters for key combat events: injuries inflicted and major debuffs (Stunned, Dazed, Staggered, Netted, Rooted, Disarmed, Poisoned, Bleeding, Asleep, Charmed)."
 ).addAfterChangeCallback(onSettingChanged);
 
 visualsPage.addDivider("QoL_Divider_StatusStrip");

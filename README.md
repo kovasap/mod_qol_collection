@@ -144,11 +144,10 @@ movement previews are never overridden.
   whenever an attack lands, showing the percentage of remaining armor
   (silver-grey with head/body armor icon) and remaining health (red with health
   icon, or gold with skull on lethal hits) removed by the strike.
-- **Floating Status / Injury / Morale Callouts**: Floats crisp color-coded
-  callouts for inflicted injuries, morale shifts (`WAVERING`, `FLEEING!`,
-  `CONFIDENT!`), and major debuffs (`STUNNED`, `DAZED`, `STAGGERED`, `NETTED`,
-  `ROOTED`, `DISARMED`, `POISONED`, `BLEEDING`, `ASLEEP`, `CHARMED`). Both
-  popups are independently toggleable in **Tactical Visuals**.
+- **Floating Status & Injury Callouts**: Floats crisp color-coded callouts for
+  inflicted injuries and major debuffs (`STUNNED`, `DAZED`, `STAGGERED`,
+  `NETTED`, `ROOTED`, `DISARMED`, `POISONED`, `BLEEDING`, `ASLEEP`, `CHARMED`).
+  Both popups are independently toggleable in **Tactical Visuals**.
 
 ## Ended-Turn Character Grey Tint
 

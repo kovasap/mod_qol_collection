@@ -372,21 +372,6 @@
 	color: #ff4a4a;
 }
 
-.qol-floating-damage-overlay .qol-fd-kind-morale-bad
-{
-	color: #f074ff;
-}
-
-.qol-floating-damage-overlay .qol-fd-kind-morale-warn
-{
-	color: #f5b860;
-}
-
-.qol-floating-damage-overlay .qol-fd-kind-morale-good
-{
-	color: #7df07a;
-}
-
 /* ===== Tactical Character Status / Injury Icons & Turn Order Numbers ===== */
 .tactical-screen .qol-status-overlay
 {
@@ -766,20 +751,38 @@
 .tactical-screen .turnsequencebar-module .qol-bag-swap-col .qol-bag-slot
 {
 	position: relative;
-	width: 3.6rem;
-	height: 3.6rem;
+	width: 3.8rem;
+	height: 3.8rem;
 	box-sizing: border-box;
-	background-color: rgba(18, 14, 10, 0.90);
-	border: 1px solid #6b563c;
-	border-radius: 0.24rem;
-	box-shadow: 0 0.14rem 0.4rem rgba(0, 0, 0, 0.85), inset 0 0 0.2rem rgba(190, 155, 95, 0.14);
+	background-color: #18130e;
+	background-image: url("coui://gfx/ui/skin/inventory_slot.png");
+	background-size: 100% 100%;
+	background-repeat: no-repeat;
+	border: none;
+	border-radius: 0;
+	box-shadow: 0 0.14rem 0.35rem rgba(0, 0, 0, 0.85);
 	overflow: hidden;
 	pointer-events: auto !important;
 }
 
 .tactical-screen .turnsequencebar-module .qol-bag-swap-col .qol-bag-slot + .qol-bag-slot
 {
-	margin-top: 0.22rem;
+	margin-top: 0.12rem;
+}
+
+.tactical-screen .turnsequencebar-module .qol-bag-swap-col .qol-bag-hover
+{
+	position: absolute;
+	top: 0;
+	left: 0;
+	width: 100%;
+	height: 100%;
+	background-image: url("coui://gfx/ui/skin/golden_gradient.png");
+	background-size: 100% 100%;
+	background-repeat: no-repeat;
+	opacity: 0;
+	pointer-events: none;
+	z-index: 1;
 }
 
 .tactical-screen .turnsequencebar-module .qol-bag-swap-col .qol-bag-slot.qol-bag-clickable
@@ -787,23 +790,28 @@
 	cursor: pointer;
 }
 
-.tactical-screen .turnsequencebar-module .qol-bag-swap-col .qol-bag-slot.qol-bag-clickable:hover
+.tactical-screen .turnsequencebar-module .qol-bag-swap-col .qol-bag-slot.qol-bag-clickable:hover .qol-bag-hover
 {
-	border-color: #e6be60;
-	background-color: rgba(42, 33, 21, 0.95);
-	box-shadow: 0 0 0.45rem rgba(235, 195, 95, 0.55), inset 0 0 0.25rem rgba(255, 220, 120, 0.25);
+	opacity: 1;
 }
 
 .tactical-screen .turnsequencebar-module .qol-bag-swap-col .qol-bag-slot.qol-bag-disabled
 {
-	opacity: 0.48;
 	cursor: default;
+}
+
+.tactical-screen .turnsequencebar-module .qol-bag-swap-col .qol-bag-slot.qol-bag-disabled .qol-bag-icon,
+.tactical-screen .turnsequencebar-module .qol-bag-swap-col .qol-bag-slot.qol-bag-disabled .qol-bag-overlay
+{
+	opacity: 0.42;
 }
 
 .tactical-screen .turnsequencebar-module .qol-bag-swap-col .qol-bag-slot.qol-bag-empty
 {
-	background-color: rgba(14, 11, 8, 0.48);
-	border-color: rgba(107, 86, 60, 0.42);
+	background-color: #14100c;
+	background-image: url("coui://gfx/ui/skin/inventory_bag_slot.png");
+	background-size: 100% 100%;
+	background-repeat: no-repeat;
 	cursor: default;
 }
 
@@ -811,24 +819,25 @@
 .tactical-screen .turnsequencebar-module .qol-bag-swap-col .qol-bag-overlay
 {
 	position: absolute;
-	top: 0.12rem;
-	left: 0.12rem;
-	width: 3.24rem;
-	height: 3.24rem;
+	top: 0.16rem;
+	left: 0.16rem;
+	width: 3.48rem;
+	height: 3.48rem;
 	pointer-events: none;
+	z-index: 2;
 }
 
 .tactical-screen .turnsequencebar-module .qol-bag-swap-col .qol-bag-slot-num
 {
 	position: absolute;
-	top: 0.04rem;
-	left: 0.18rem;
-	font-family: Arial, Helvetica, sans-serif;
-	font-size: 0.95rem;
+	bottom: 0.14rem;
+	left: 0.24rem;
+	font-family: 'FreeUniversal', Arial, Helvetica, sans-serif;
+	font-size: 1.05rem;
 	font-weight: 700;
 	line-height: 1.0em;
-	color: rgba(215, 200, 168, 0.78);
-	text-shadow: 1px 1px 1px #000000;
+	color: #e6d8b8;
+	text-shadow: -1px -1px 0 #000, 1px -1px 0 #000, -1px 1px 0 #000, 1px 1px 0 #000;
 	pointer-events: none;
 	z-index: 3;
 }
@@ -836,10 +845,10 @@
 .tactical-screen .turnsequencebar-module .qol-bag-swap-col .qol-bag-ammo
 {
 	position: absolute;
-	top: 0.04rem;
-	right: 0.18rem;
-	font-family: Arial, Helvetica, sans-serif;
-	font-size: 0.98rem;
+	top: 0.10rem;
+	right: 0.22rem;
+	font-family: 'FreeUniversal', Arial, Helvetica, sans-serif;
+	font-size: 1.02rem;
 	font-weight: 700;
 	line-height: 1.0em;
 	color: #f0e0b2;
@@ -851,10 +860,10 @@
 .tactical-screen .turnsequencebar-module .qol-bag-swap-col .qol-bag-ap
 {
 	position: absolute;
-	bottom: 0.04rem;
-	right: 0.18rem;
-	font-family: Arial, Helvetica, sans-serif;
-	font-size: 0.98rem;
+	bottom: 0.12rem;
+	right: 0.22rem;
+	font-family: 'FreeUniversal', Arial, Helvetica, sans-serif;
+	font-size: 1.02rem;
 	font-weight: 700;
 	line-height: 1.0em;
 	color: #e8c766;

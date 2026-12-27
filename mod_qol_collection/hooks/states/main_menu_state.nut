@@ -3,6 +3,8 @@
 	{
 		__original();
 		::QoLCollection.Keybinds.loadPersistence();
+		if ("disableExtraKeybindsMod" in ::QoLCollection)
+			::QoLCollection.disableExtraKeybindsMod(true);
 	}}.onInit;
 
 	q.onKeyInput = @(__original) { function onKeyInput( _key )

@@ -151,24 +151,6 @@
 		});
 	}
 
-	function onMoraleChanged( _actor, _oldState, _newState )
-	{
-		if (_oldState == _newState || !this.canSpawnEventPopup(_actor))
-			return;
-
-		if (_newState < _oldState)
-		{
-			if (_newState == ::Const.MoraleState.Fleeing)
-				this.spawnStatusPopup(_actor, "FLEEING!", "morale-bad", "ui/icons/morale.png", 0.8);
-			else if (_newState == ::Const.MoraleState.Wavering)
-				this.spawnStatusPopup(_actor, "WAVERING", "morale-warn", "ui/icons/morale.png", 0.8);
-		}
-		else if (_newState == ::Const.MoraleState.Confident && _oldState < ::Const.MoraleState.Confident)
-		{
-			this.spawnStatusPopup(_actor, "CONFIDENT!", "morale-good", "ui/icons/morale.png", 0.8);
-		}
-	}
-
 	function onSkillAdded( _actor, _skill )
 	{
 		if (_skill == null || !this.canSpawnEventPopup(_actor))

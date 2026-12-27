@@ -96,8 +96,8 @@
 ::QoLCollection.HooksMod <- ::Hooks.register(::QoLCollection.ID, ::QoLCollection.Version, ::QoLCollection.Name);
 ::QoLCollection.HooksMod.require("mod_modern_hooks >= 0.4.10");
 
-// Queue after MSU, Nested Tooltips, Modular Vanilla, Dynamic Perks, Reforged, Hardened, and Balanced Backgrounds if present
-::QoLCollection.HooksMod.queue([">mod_msu", ">mod_nested_tooltips", ">mod_modular_vanilla", ">mod_dynamic_perks", ">mod_reforged", ">mod_hardened", ">mod_balanced_backgrounds"], function() {
+// Queue after MSU, Nested Tooltips, Modular Vanilla, Dynamic Perks, Reforged, Hardened, Extra Keybinds, and Balanced Backgrounds if present
+::QoLCollection.HooksMod.queue([">mod_msu", ">mod_nested_tooltips", ">mod_modular_vanilla", ">mod_dynamic_perks", ">mod_reforged", ">mod_hardened", ">mod_extra_keybinds", ">mod_balanced_backgrounds"], function() {
 	if (::Hooks.hasMod("mod_msu") && ("MSU" in ::getroottable()))
 	{
 		::QoLCollection.Mod = ::MSU.Class.Mod(::QoLCollection.ID, ::QoLCollection.Version, ::QoLCollection.Name);
@@ -105,3 +105,14 @@
 
 	::include("mod_qol_collection/load.nut");
 });
+
+// Cleanly disable mod_extra_keybinds at runtime while QoL Collection is active
+::QoLCollection.HooksMod.queue([">mod_msu", ">mod_extra_keybinds"], function() {
+	if ("disableExtraKeybindsMod" in ::QoLCollection)
+		::QoLCollection.disableExtraKeybindsMod(false);
+}, ::Hooks.QueueBucket.AfterHooks);
+
+::QoLCollection.HooksMod.queue([">mod_msu", ">mod_extra_keybinds"], function() {
+	if ("disableExtraKeybindsMod" in ::QoLCollection)
+		::QoLCollection.disableExtraKeybindsMod(true);
+}, ::Hooks.QueueBucket.FirstWorldInit);
