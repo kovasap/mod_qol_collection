@@ -30,6 +30,7 @@ if (::QoLCollection.Mod != null)
 ::include("mod_qol_collection/morale_bars.nut");
 ::include("mod_qol_collection/status_visuals.nut");
 ::include("mod_qol_collection/floating_damage.nut");
+::include("mod_qol_collection/bag_swap_bar.nut");
 ::include("mod_qol_collection/keybinds.nut");
 ::include("mod_qol_collection/ended_turn_tint.nut");
 ::include("mod_qol_collection/one_click_abilities.nut");

@@ -63,4 +63,10 @@
 		if ("MoraleBars" in ::QoLCollection)
 			::QoLCollection.MoraleBars.toggleMinimalMode();
 	}}.QoL_onMinimalModeButtonClick;
+
+	q.QoL_onBagSwapSlotClicked <- { function QoL_onBagSwapSlotClicked( _bagIndex )
+	{
+		if ("BagSwapBar" in ::QoLCollection)
+			::QoLCollection.BagSwapBar.onSlotClicked(_bagIndex);
+	}}.QoL_onBagSwapSlotClicked;
 });

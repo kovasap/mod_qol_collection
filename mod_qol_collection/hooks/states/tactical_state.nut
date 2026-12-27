@@ -48,6 +48,7 @@
 		::QoLCollection.MoraleBars.reset();
 		::QoLCollection.StatusVisuals.reset();
 		::QoLCollection.FloatingDamage.reset();
+		::QoLCollection.BagSwapBar.reset();
 		::QoLCollection.EndedTurnTint.reset("initMap");
 		::QoLCollection.Keybinds.loadPersistence();
 		::QoLCollection.Keybinds.resetLiveKeys();
@@ -64,6 +65,7 @@
 		::QoLCollection.MoraleBars.clear();
 		::QoLCollection.StatusVisuals.clear();
 		::QoLCollection.FloatingDamage.clear();
+		::QoLCollection.BagSwapBar.clear();
 		::QoLCollection.EndedTurnTint.restoreAll("onBattleEnded");
 		__original();
 	}}.onBattleEnded;
@@ -77,6 +79,7 @@
 		::QoLCollection.MoraleBars.clear();
 		::QoLCollection.StatusVisuals.clear();
 		::QoLCollection.FloatingDamage.clear();
+		::QoLCollection.BagSwapBar.clear();
 		::QoLCollection.EndedTurnTint.restoreAll("onFinish");
 		::QoLCollection.OneClick.reset();
 		::QoLCollection.ActionList.reset();
@@ -85,6 +88,7 @@
 		::QoLCollection.MoraleBars.reset();
 		::QoLCollection.StatusVisuals.reset();
 		::QoLCollection.FloatingDamage.reset();
+		::QoLCollection.BagSwapBar.reset();
 		::QoLCollection.EndedTurnTint.reset("onFinish");
 		::QoLCollection.Keybinds.resetLiveKeys();
 		::QoLCollection.Keybinds.cancelCapture(false);
@@ -100,6 +104,7 @@
 		::QoLCollection.MoraleBars.clear();
 		::QoLCollection.StatusVisuals.clear();
 		::QoLCollection.FloatingDamage.clear();
+		::QoLCollection.BagSwapBar.clear();
 		::QoLCollection.EndedTurnTint.restoreAll("showCharacterScreen");
 		__original(_forced);
 	}}.showCharacterScreen;

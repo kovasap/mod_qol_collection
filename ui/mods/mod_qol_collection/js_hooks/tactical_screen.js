@@ -287,6 +287,14 @@ TacticalScreen.prototype.QoL_syncOverlayCamera = function( _data )
 	}
 };
 
+// Squirrel -> JS endpoint: In-Battle Bag Quick-Swap Bar (left of character stats panel)
+TacticalScreen.prototype.QoL_setBagSwapBar = function( _data )
+{
+	var tsb = this.mTurnSequenceBarModule;
+	if (tsb !== null && tsb !== undefined && typeof tsb.QoL_renderBagSwapBar === 'function')
+		tsb.QoL_renderBagSwapBar(_data);
+};
+
 // Squirrel -> JS endpoint: Dim unaffordable skills in skill bar during move preview
 TacticalScreen.prototype.QoL_setMovePreviewSkills = function( _data )
 {
@@ -570,9 +578,209 @@ if (typeof TacticalScreenTurnSequenceBarModule !== 'undefined')
 		this.QoL_updateMinimalButtonSymbol(false);
 	};
 
+	// Suppress any third-party in-battle bag-swap UI (e.g. Extra Keybinds / Streamlined UI)
+	// so QoL Collection's clickable bag quick-swap bar cleanly overrides it without overlap.
+	TacticalScreenTurnSequenceBarModule.prototype.QoL_suppressThirdPartyBagBars = function()
+	{
+		if (this.mContainer === null || this.mContainer === undefined)
+			return;
+
+		var leftCol = this.mContainer.find('.left-container').first();
+		if (leftCol.length > 0)
+		{
+			leftCol.children().each(function()
+			{
+				var ch = $(this);
+				if (!ch.hasClass('status-effects-container') && !ch.hasClass('stats-panel') && !ch.hasClass('qol-bag-swap-col'))
+					ch.addClass('qol-suppressed-third-party-bag');
+			});
+		}
+
+		var statsPanel = this.mContainer.find('.stats-panel').first();
+		if (statsPanel.length > 0)
+		{
+			statsPanel.children().each(function()
+			{
+				var ch = $(this);
+				if (!ch.hasClass('header') && !ch.hasClass('content') && !ch.hasClass('qol-bag-swap-col'))
+				{
+					var cls = (ch.attr('class') || '').toLowerCase();
+					if (cls.indexOf('bag') !== -1 || cls.indexOf('swap') !== -1 || cls.indexOf('slot') !== -1 || cls.indexOf('item') !== -1 || cls.indexOf('inv') !== -1)
+						ch.addClass('qol-suppressed-third-party-bag');
+				}
+			});
+		}
+
+		var centerCol = this.mContainer.find('.center-container').first();
+		if (centerCol.length > 0)
+		{
+			centerCol.children().each(function()
+			{
+				var ch = $(this);
+				if (!ch.hasClass('left-container') && !ch.hasClass('right-container') && !ch.hasClass('qol-bag-swap-col'))
+				{
+					var cls = (ch.attr('class') || '').toLowerCase();
+					if (cls.indexOf('bag') !== -1 || cls.indexOf('swap') !== -1 || cls.indexOf('slot') !== -1 || cls.indexOf('item') !== -1 || cls.indexOf('inv') !== -1)
+						ch.addClass('qol-suppressed-third-party-bag');
+				}
+			});
+		}
+
+		this.mContainer.find('[class*="bag-slot"], [class*="bag_slot"], [class*="bag-container"], [class*="bagContainer"], [class*="swap-bag"], [class*="quick-swap"], [class*="ek-bag"], [class*="su-bag"], [class*="bag-items"]').each(function()
+		{
+			var el = $(this);
+			if (!el.hasClass('qol-bag-swap-col') && !el.hasClass('qol-bag-slot') && el.closest('.qol-bag-swap-col').length === 0)
+				el.addClass('qol-suppressed-third-party-bag');
+		});
+	};
+
+	TacticalScreenTurnSequenceBarModule.prototype.QoL_ensureBagSwapBar = function()
+	{
+		if (this.mContainer === null || this.mContainer === undefined)
+			return null;
+
+		if (this.mQoL_BagSwapCol !== null && this.mQoL_BagSwapCol !== undefined && this.mQoL_BagSwapCol.length > 0)
+			return this.mQoL_BagSwapCol;
+
+		var leftCol = this.mContainer.find('.left-container').first();
+		if (leftCol.length === 0)
+			return null;
+
+		var col = $('<div class="qol-bag-swap-col display-none"/>');
+		leftCol.append(col);
+		this.mQoL_BagSwapCol = col;
+		return col;
+	};
+
+	TacticalScreenTurnSequenceBarModule.prototype.QoL_clearBagSwapSlots = function()
+	{
+		if (this.mQoL_BagSwapCol === null || this.mQoL_BagSwapCol === undefined)
+			return;
+		this.mQoL_BagSwapCol.find('.qol-bag-slot').each(function()
+		{
+			var el = $(this);
+			if (typeof el.unbindTooltip === 'function')
+				el.unbindTooltip();
+			el.off('.qolbag');
+		});
+		this.mQoL_BagSwapCol.empty();
+	};
+
+	TacticalScreenTurnSequenceBarModule.prototype.QoL_renderBagSwapBar = function( _data )
+	{
+		var col = this.QoL_ensureBagSwapBar();
+		if (col === null)
+			return;
+
+		this.QoL_clearBagSwapSlots();
+
+		if (_data === null || _data === undefined || _data.visible !== true || !jQuery.isArray(_data.slots) || _data.slots.length === 0)
+		{
+			col.addClass('display-none');
+			return;
+		}
+
+		// Override any third-party bag bar whenever our bar is active
+		this.QoL_suppressThirdPartyBagBars();
+
+		var entityId = _data.entityId;
+		var slots = _data.slots;
+
+		for (var i = 0; i < slots.length; ++i)
+		{
+			var s = slots[i];
+			var slotEl = $('<div class="qol-bag-slot"/>');
+			slotEl.append($('<span class="qol-bag-slot-num"/>').text('' + (s.slot + 1)));
+
+			if (s.empty === true)
+			{
+				slotEl.addClass('qol-bag-empty');
+				col.append(slotEl);
+				continue;
+			}
+
+			if (typeof s.icon === 'string' && s.icon.length > 0)
+			{
+				slotEl.append($('<img class="qol-bag-icon"/>').attr('src', Path.ITEMS + s.icon));
+			}
+			if (typeof s.overlay === 'string' && s.overlay.length > 0)
+			{
+				slotEl.append($('<img class="qol-bag-overlay"/>').attr('src', Path.ITEMS + s.overlay));
+			}
+
+			if (typeof s.ammoText === 'string' && s.ammoText.length > 0)
+			{
+				slotEl.append($('<span class="qol-bag-ammo"/>').text(s.ammoText));
+			}
+
+			if (s.isChangeable === true)
+			{
+				var apBadge = $('<span class="qol-bag-ap"/>').text('' + s.apCost);
+				if (s.apCost <= 0)
+					apBadge.addClass('qol-bag-ap-free');
+				else if (s.affordable !== true)
+					apBadge.addClass('qol-bag-ap-unaffordable');
+				slotEl.append(apBadge);
+			}
+
+			if (s.isChangeable !== true || s.affordable !== true)
+			{
+				slotEl.addClass('qol-bag-disabled');
+			}
+			else
+			{
+				slotEl.addClass('qol-bag-clickable');
+			}
+
+			if (typeof slotEl.bindTooltip === 'function' && s.instanceId !== undefined && s.instanceId !== null)
+			{
+				slotEl.bindTooltip({
+					contentType: 'ui-item',
+					entityId: entityId,
+					itemId: s.instanceId,
+					itemOwner: 'entity'
+				});
+			}
+
+			(function( _slotIdx, _el )
+			{
+				_el.on('mousedown.qolbag', function( _e )
+				{
+					_e.stopPropagation();
+				});
+				_el.on('click.qolbag', function( _e )
+				{
+					if (_e.which !== 1)
+						return;
+					_e.preventDefault();
+					_e.stopPropagation();
+					if (typeof Screens !== 'undefined' && Screens.Tooltip && Screens.Tooltip.isConnected && Screens.Tooltip.isConnected())
+					{
+						var mod = Screens.Tooltip.getModule('TooltipModule');
+						if (mod !== null && typeof mod.hideTooltip === 'function')
+							mod.hideTooltip();
+					}
+					var ts = QoLCollection.ActiveTacticalScreen;
+					if (ts !== null && ts !== undefined && ts.mSQHandle !== null)
+						SQ.call(ts.mSQHandle, 'QoL_onBagSwapSlotClicked', _slotIdx);
+				});
+			})(s.slot, slotEl);
+
+			col.append(slotEl);
+		}
+
+		col.removeClass('display-none');
+	};
+
 	QoLCollection.Hooks.TSB_destroyDIV = TacticalScreenTurnSequenceBarModule.prototype.destroyDIV;
 	TacticalScreenTurnSequenceBarModule.prototype.destroyDIV = function()
 	{
+		this.QoL_clearBagSwapSlots();
+		if (this.mQoL_BagSwapCol !== null && this.mQoL_BagSwapCol !== undefined)
+		{
+			this.mQoL_BagSwapCol.remove();
+			this.mQoL_BagSwapCol = null;
+		}
 		if (this.mQoL_TurnOrderBtn !== null && this.mQoL_TurnOrderBtn !== undefined)
 		{
 			this.mQoL_TurnOrderBtn.off('.qolto');
@@ -845,7 +1053,21 @@ QoLCollection.ensureRFHitchanceHook = function()
 		if (armPct <= 0 && hpPct <= 0 && !isOneShot)
 			return;
 
-		var warnIcon = _row.children('.rf-hitchance-warning').first();
+		var valSpan = _row.children('.rf-hitchance-value').first();
+		if (valSpan.length === 0)
+			return;
+
+		// Wrap the hit-chance value in a vertical column so the armor & HP damage % sit side-by-side
+		// directly beneath the hit-chance number (and NOT under the ability icon).
+		var valCol = $('<div class="qol-rf-val-col"/>');
+		var valTop = $('<div class="qol-rf-val-top"/>');
+		valCol.insertBefore(valSpan);
+		valTop.append(valSpan);
+		if (isOneShot)
+		{
+			valTop.append($('<img class="qol-rf-oneshot-skull"/>').attr('src', Path.GFX + 'ui/icons/kills.png'));
+		}
+		valCol.append(valTop);
 
 		if (armPct > 0 || hpPct > 0)
 		{
@@ -861,20 +1083,7 @@ QoLCollection.ensureRFHitchanceHook = function()
 					hpSpan.addClass('qol-rf-dmg-lethal');
 				dmgWrap.append(hpSpan);
 			}
-
-			if (warnIcon.length > 0)
-				dmgWrap.insertBefore(warnIcon);
-			else
-				_row.append(dmgWrap);
-		}
-
-		if (isOneShot)
-		{
-			var skull = $('<img class="qol-rf-oneshot-skull"/>').attr('src', Path.GFX + 'ui/icons/kills.png');
-			if (warnIcon.length > 0)
-				skull.insertBefore(warnIcon);
-			else
-				_row.append(skull);
+			valCol.append(dmgWrap);
 		}
 	};
 

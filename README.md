@@ -58,13 +58,14 @@ camera lag:
   Control (including ranged attacks with at least `10%` hit chance, accounting
   for terrain AP costs, ammo/reload, line of sight, armor stripping, Bone
   Plating, and Nine Lives).
-- **Move-Preview Threat `!`, Collateral ZoC Warnings & Enemy Highlights**:
-  - Previewing a move to a new tile displays a ringed red/yellow `!` on the
-    destination tile if the moving bro could be one-shot or two-shot there.
-  - Also flags any *other* allied bro with a ringed `!` if stepping away drops
-    your Zone of Control and exposes them to a new 1-shot or 2-shot threat.
-  - Hovering a threatened bro or previewing a dangerous move draws a subtle
-    crimson/amber ground reticle under the exact enemies causing the threat.
+- **Move-Preview Threat `!`, Collateral ZoC Warnings & Single Threat Blink**:
+  - Previewing a move to a new tile displays a red or yellow `!` on the
+    destination tile whenever moving there changes the bro's danger level.
+  - Also flags any *other* allied bro with a red/yellow `!` if stepping away
+    drops your Zone of Control and exposes them to a new 1-shot or 2-shot
+    threat.
+  - Clicking to prime a move blinks the responsible enemy or enemies once in
+    red (1-shot) or yellow (2-shot).
 - **Turn Order Numbers**: Optional Turn Order Numbers-style numerals above each
   unit's bars (with waited `*` indicator, configurable scale, and horizontal /
   vertical offset sliders), toggleable permanently (`0` / `1`) or previewed on
@@ -83,6 +84,14 @@ Enabled by default (**Hide Bottom Turn Order Bar (Vertical Skills)**):
   button column to their left with a **Turn Order Number** button (`0` when off,
   `1` when on; hover to preview, click to toggle) and a **Minimal / Full UI**
   button (`!` when minimal, bar symbol when full).
+- **In-Battle Bag Quick-Swap Bar**: Displays clickable bag-slot item icons to
+  the left of the active brother's stats panel (cleanly overriding third-party
+  bag widgets like Extra Keybinds) with AP cost / Quick Hands `0` AP badges,
+  ammo counts, native item tooltips, and one-click weapon/item swapping.
+- **Non-Attack Ability Cursors**: Uses the `Give` (open hand) cursor for
+  non-attack self/ally abilities and `Boot` for movement abilities like
+  Footwork, while keeping `Attack` for attacks and preserving custom cursors
+  (`Bandage`, `Drink`, `Rotation`).
 - **Unaffordable Skill Dimming on Move Preview**: While previewing a move,
   skills that will lack enough remaining AP/Fatigue (or ranged skills blocked by
   melee Zone of Control at the destination) dim automatically in the skill bar.
@@ -115,13 +124,15 @@ movement previews are never overridden.
 
 ## Enemy Hit-Chance Overlay & Reforged Damage %
 
-- **Reforged Hit-Chance Damage %** (on by default): Next to Reforged's native
-  hit-chance values on both player attacks (`toHit`) and incoming enemy attacks
-  (`toBeHit`), appends stacked average % of remaining armor (top, silver-grey)
-  and remaining health (bottom, red / lethal gold) destroyed on a hit to the
-  most likely body part—omitting the armor line when no armor remains, and
-  adding a skull icon next to `toBeHit` when an enemy hit can one-shot your bro.
-  Individually toggleable in **Combat HUD & Targeting**.
+- **Reforged Hit-Chance Damage %** (on by default): Directly beneath Reforged's
+  hit-chance number (aligned under the number, not the ability icon) on both
+  player attacks (`toHit`) and incoming enemy attacks (`toBeHit`), shows
+  side-by-side average % of remaining armor (left) and remaining health (right)
+  destroyed on a hit to the most likely body part—omitting armor when none
+  remains, matching Reforged's dimmed opacity on acted enemies, hiding
+  out-of-reach ranged-only enemy labels, and adding a skull next to `toBeHit`
+  when an enemy hit can one-shot your bro. Individually toggleable in **Combat
+  HUD & Targeting**.
 - **QoL Hit-Chance Overlay** (off by default): Optional standalone color-coded
   hit-chance percentage over targetable enemies (defaulting to slot `1` and
   live-updating on skill hover or selection). Disabled by default so Reforged's
@@ -133,12 +144,11 @@ movement previews are never overridden.
   whenever an attack lands, showing the percentage of remaining armor
   (silver-grey with head/body armor icon) and remaining health (red with health
   icon, or gold with skull on lethal hits) removed by the strike.
-- **Floating Status / Break / Injury / Morale Callouts**: Floats crisp
-  color-coded callouts for armor broken (`HELM BROKEN` / `ARMOR BROKEN`),
-  inflicted injuries, morale drops/confident, and major debuffs (`STUNNED`,
-  `DAZED`, `STAGGERED`, `NETTED`, `ROOTED`, `DISARMED`, `POISONED`, `BLEEDING`,
-  `ASLEEP`, `CHARMED`). Both popups are independently toggleable in **Tactical
-  Visuals**.
+- **Floating Status / Injury / Morale Callouts**: Floats crisp color-coded
+  callouts for inflicted injuries, morale shifts (`WAVERING`, `FLEEING!`,
+  `CONFIDENT!`), and major debuffs (`STUNNED`, `DAZED`, `STAGGERED`, `NETTED`,
+  `ROOTED`, `DISARMED`, `POISONED`, `BLEEDING`, `ASLEEP`, `CHARMED`). Both
+  popups are independently toggleable in **Tactical Visuals**.
 
 ## Ended-Turn Character Grey Tint
 

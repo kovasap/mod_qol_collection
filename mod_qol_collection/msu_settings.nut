@@ -42,6 +42,11 @@ local onSettingChanged = function( _oldValue )
 		::QoLCollection.FloatingDamage.onSettingChanged();
 	}
 
+	if ("BagSwapBar" in ::QoLCollection)
+	{
+		::QoLCollection.BagSwapBar.onSettingChanged();
+	}
+
 	if ("OneClick" in ::QoLCollection && ::QoLCollection.getSetting("AutoPrimeOnHover") != true)
 	{
 		::QoLCollection.OneClick.cancelAutoPrime(true);
@@ -78,21 +83,21 @@ barsPage.addBooleanSetting(
 	"ShowMovePreviewThreat",
 	::QoLCollection.Defaults.ShowMovePreviewThreat,
 	"Show Move-Preview Threat (!)",
-	"When previewing a move to a new tile, display a red (!) if the moving brother could be one-shot — or a yellow (!) if they could be two-shot — on that destination tile by enemies that can reach and attack it in one turn without breaking Zone of Control (including ranged attacks with >= 10% hit chance)."
+	"When previewing a move to a new tile, display a red (!) (1-shot) or yellow (!) (2-shot) on that destination tile whenever moving there changes the brother's danger level (using 1-turn ZoC-respecting enemy reachability and ranged attacks with >= 10% hit chance)."
 ).addAfterChangeCallback(onSettingChanged);
 
 barsPage.addBooleanSetting(
 	"ShowCollateralMoveThreat",
 	::QoLCollection.Defaults.ShowCollateralMoveThreat,
 	"Show Collateral ZoC-Release Warnings on Move Preview",
-	"During a move preview, also flag other allied brothers with a ringed red/yellow (!) if stepping away drops your Zone of Control on an enemy that can now reach and 1-shot or 2-shot them."
+	"During a move preview, also flag other allied brothers with a red/yellow (!) if stepping away drops your Zone of Control on an enemy that can now reach and 1-shot or 2-shot them."
 ).addAfterChangeCallback(onSettingChanged);
 
 barsPage.addBooleanSetting(
 	"HighlightThreateningEnemies",
 	::QoLCollection.Defaults.HighlightThreateningEnemies,
-	"Highlight Threatening Enemies",
-	"While hovering a threatened brother or previewing a dangerous move tile, draw a subtle crimson/amber target reticle under the exact enemies responsible for the 1-shot or 2-shot threat."
+	"Blink Threatening Enemies on Move Preview",
+	"When clicking a tile to prime a move that introduces or raises a 1-shot (red) or 2-shot (yellow) danger, blink the responsible enemy or enemies once in red or yellow."
 ).addAfterChangeCallback(onSettingChanged);
 
 barsPage.addBooleanSetting(
@@ -278,6 +283,13 @@ hudPage.addBooleanSetting(
 ).addAfterChangeCallback(onSettingChanged);
 
 hudPage.addBooleanSetting(
+	"EnableBattleBagSwapBar",
+	::QoLCollection.Defaults.EnableBattleBagSwapBar,
+	"Show In-Battle Bag Quick-Swap Bar",
+	"Display clickable bag-slot item icons to the left of the active brother's stats panel for 1-click weapon/item swapping in combat (with AP cost, Quick Hands 0-AP indicator, ammo counts, and native item tooltips). Cleanly overrides third-party bag-swap widgets such as Extra Keybinds."
+).addAfterChangeCallback(onSettingChanged);
+
+hudPage.addBooleanSetting(
 	"EnableActionListMenu",
 	::QoLCollection.Defaults.EnableActionListMenu,
 	"Skill-Bar Target Lists",
@@ -404,8 +416,8 @@ visualsPage.addBooleanSetting(
 visualsPage.addBooleanSetting(
 	"EnableFloatingStatusPopups",
 	::QoLCollection.Defaults.EnableFloatingStatusPopups,
-	"Floating Combat Event Popups (Break / Stun / Injury / Morale)",
-	"Float lightweight animated callouts off characters for key combat events: armor broken, injuries inflicted, morale drops/confident, and major debuffs (Stunned, Dazed, Staggered, Netted, Rooted, Disarmed, Poisoned, Asleep, Charmed)."
+	"Floating Combat Event Popups (Stun / Injury / Morale)",
+	"Float lightweight animated callouts off characters for key combat events: injuries inflicted, morale changes (Wavering, Fleeing, Confident), and major debuffs (Stunned, Dazed, Staggered, Netted, Rooted, Disarmed, Poisoned, Asleep, Charmed)."
 ).addAfterChangeCallback(onSettingChanged);
 
 visualsPage.addDivider("QoL_Divider_StatusStrip");

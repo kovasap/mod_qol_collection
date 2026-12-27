@@ -1569,6 +1569,7 @@
 		if ("OneClick" in ::QoLCollection) ::QoLCollection.OneClick.markDirty();
 		if ("ActionList" in ::QoLCollection) ::QoLCollection.ActionList.markDirty(true);
 		if ("HitchanceOverlay" in ::QoLCollection) ::QoLCollection.HitchanceOverlay.markDirty(true);
+		if ("BagSwapBar" in ::QoLCollection) ::QoLCollection.BagSwapBar.markDirty();
 		return true;
 	}
 

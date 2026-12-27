@@ -201,7 +201,7 @@
 			LastPositionKey = null,
 			LastTurnOrderSig = null,
 			LastMovePreviewKey = "",
-			LastHoveredAllyID = 0,
+			LastMoveBlinkKey = "",
 			LastMoveSkillsSig = "",
 			LastCamLevel = -999,
 			LastHideTrees = null,
@@ -489,7 +489,7 @@
 		s.LastPositionKey = null;
 		s.LastTurnOrderSig = null;
 		s.LastMovePreviewKey = "";
-		s.LastHoveredAllyID = 0;
+		s.LastMoveBlinkKey = "";
 		if (s.LastMoveSkillsSig != "")
 		{
 			s.LastMoveSkillsSig = "";
@@ -2266,9 +2266,12 @@
 			// Detect live changes to movement destination preview (ComputePath state)
 			local movePreview = this.getMovePreviewTarget();
 			local movePreviewKey = movePreview != null ? movePreview.key : "";
-			if (movePreviewKey != s.LastMovePreviewKey)
+			local movePreviewChanged = (movePreviewKey != s.LastMovePreviewKey);
+			if (movePreviewChanged)
 			{
 				s.LastMovePreviewKey = movePreviewKey;
+				if (movePreview == null)
+					s.LastMoveBlinkKey = "";
 				s.IsDirty = true;
 				s.LastComputeTime = -1.0;
 			}
@@ -2276,25 +2279,7 @@
 			// Dim unaffordable skills in the skill bar during move preview
 			this.syncMovePreviewSkillDimming(movePreview);
 
-			// Detect hovered allied bro (used to highlight the specific enemies threatening them)
-			local highlightThreats = ::QoLCollection.getSetting("HighlightThreateningEnemies") == true;
-			local hoveredAlly = null;
-			local hoveredAllyId = 0;
-			if (highlightThreats && movePreview == null && ("TurnSequenceBar" in ::Tactical) && ::Tactical.TurnSequenceBar != null)
-			{
-				local hov = ::Tactical.TurnSequenceBar.m.ActiveEntityMouseHover;
-				if (hov != null && hov.isAlive() && hov.isPlacedOnMap() && hov.isAlliedWithPlayer())
-				{
-					hoveredAlly = hov;
-					hoveredAllyId = hov.getID();
-				}
-			}
-			if (hoveredAllyId != s.LastHoveredAllyID)
-			{
-				s.LastHoveredAllyID = hoveredAllyId;
-				s.IsDirty = true;
-				s.LastComputeTime = -1.0;
-			}
+			local blinkThreatEnemies = ::QoLCollection.getSetting("HighlightThreateningEnemies") == true;
 
 			if (s.IsDirty && (now - s.LastComputeTime >= this.__RecomputeInterval || s.LastContentKey == null))
 			{
@@ -2302,45 +2287,63 @@
 				s.LastComputeTime = now;
 
 				local allInstances = ::Tactical.Entities.getAllInstancesAsArray();
+				local checkMoveThreat = (movePreview != null && ::QoLCollection.getSetting("ShowMovePreviewThreat") == true);
 				local checkCollateral = (movePreview != null && ::QoLCollection.getSetting("ShowCollateralMoveThreat") == true);
-				local needBaseThreats = minimalMode || checkCollateral || (highlightThreats && hoveredAlly != null);
+				local needBaseThreats = minimalMode || checkMoveThreat || checkCollateral;
 				local threatMap = needBaseThreats ? this.computeMinimalThreats(allInstances) : {};
 
-				local movePkg = (movePreview != null && (::QoLCollection.getSetting("ShowMovePreviewThreat") == true || checkCollateral))
+				local movePkg = (movePreview != null && (checkMoveThreat || checkCollateral))
 					? this.computeMovePreviewThreatPackage(movePreview.actor, movePreview.tile, allInstances, threatMap, checkCollateral)
 					: { destThreat = { level = 0, sources = [] }, collateralMap = {} };
 				local collateralMap = movePkg.collateralMap;
 
-				// Map enemyId -> highlight level (2 = crimson 1-shot source, 1 = amber 2-shot source)
-				local enemyHighlightMap = {};
-				if (highlightThreats)
+				// Only show the move-preview '!' if the moving bro's danger level is actually changing
+				local movingBaseLvl = (movePreview != null && (movePreview.actor.getID() in threatMap))
+					? threatMap[movePreview.actor.getID()].level
+					: 0;
+				local moveDestChanged = (movePreview != null && movePkg.destThreat.level != movingBaseLvl);
+				local showMoveDestExclam = (moveDestChanged && movePkg.destThreat.level >= 1);
+
+				// Blink threatening enemies ONCE in yellow (2-shot) or red (1-shot) when clicking to prime the move
+				if (movePreview != null && blinkThreatEnemies && movePreviewKey != s.LastMoveBlinkKey)
 				{
-					if (movePreview != null)
+					s.LastMoveBlinkKey = movePreviewKey;
+					local blinkMap = {};
+					if (showMoveDestExclam)
 					{
-						if (movePkg.destThreat.level > 0)
+						foreach (eid in movePkg.destThreat.sources)
 						{
-							foreach (eid in movePkg.destThreat.sources)
-							{
-								if (!(eid in enemyHighlightMap) || movePkg.destThreat.level > enemyHighlightMap[eid])
-									enemyHighlightMap[eid] <- movePkg.destThreat.level;
-							}
-						}
-						foreach (oid, cRes in collateralMap)
-						{
-							foreach (eid in cRes.sources)
-							{
-								if (!(eid in enemyHighlightMap) || cRes.level > enemyHighlightMap[eid])
-									enemyHighlightMap[eid] <- cRes.level;
-							}
+							if (!(eid in blinkMap) || movePkg.destThreat.level > blinkMap[eid])
+								blinkMap[eid] <- movePkg.destThreat.level;
 						}
 					}
-					else if (hoveredAllyId != 0 && (hoveredAllyId in threatMap))
+					foreach (oid, cRes in collateralMap)
 					{
-						local hRes = threatMap[hoveredAllyId];
-						foreach (eid in hRes.sources)
+						foreach (eid in cRes.sources)
 						{
-							if (!(eid in enemyHighlightMap) || hRes.level > enemyHighlightMap[eid])
-								enemyHighlightMap[eid] <- hRes.level;
+							if (!(eid in blinkMap) || cRes.level > blinkMap[eid])
+								blinkMap[eid] <- cRes.level;
+						}
+					}
+					if (blinkMap.len() > 0 && ("ActionList" in ::QoLCollection))
+					{
+						local redStyle = {
+							color = ::createColor("#ff2a24"),
+							highlight = ::createColor("#ff8a80"),
+							factor = 0.72,
+							saturation = 1.0
+						};
+						local yellowStyle = {
+							color = ::createColor("#ffd836"),
+							highlight = ::createColor("#fff299"),
+							factor = 0.65,
+							saturation = 1.0
+						};
+						foreach (eid, lvl in blinkMap)
+						{
+							local enActor = ::Tactical.getEntityByID(eid);
+							if (enActor != null)
+								::QoLCollection.ActionList.pulseBlinkActor(enActor, lvl >= 2 ? redStyle : yellowStyle);
 						}
 					}
 				}
@@ -2394,11 +2397,10 @@
 					local cols = minimalMode ? { injuries = [], effects = [] } : this.collectActorColumns(actor, showInjuries, showEffects, nineLivesIcon);
 					local threatLevel = (minimalMode && (id in threatMap)) ? threatMap[id].level : 0;
 					local collateralThreat = (id in collateralMap) ? collateralMap[id].level : 0;
-					local threatHighlight = (id in enemyHighlightMap) ? enemyHighlightMap[id] : 0;
 
 					local rawTurnIdx = (id in turnMap) ? turnMap[id] : 0;
 					local turnOrder = showTurnOrder ? rawTurnIdx : 0;
-					if (minimalMode && threatLevel == 0 && collateralThreat == 0 && threatHighlight == 0 && turnOrder <= 0)
+					if (minimalMode && threatLevel == 0 && collateralThreat == 0 && turnOrder <= 0)
 					{
 						this.hideActorWorldSprites(actor);
 						continue;
@@ -2508,7 +2510,6 @@
 						minimalMode = minimalMode,
 						threatLevel = threatLevel,
 						collateralThreat = collateralThreat,
-						threatHighlight = threatHighlight,
 						facingRight = facingRight,
 						isAllied = isAllied,
 						drawSvgBars = !renderedInWorld,
@@ -2543,7 +2544,7 @@
 					});
 
 					contentKey += "|" + id + ":" + (facingRight ? "R" : "L") + (minimalMode ? ("M" + threatLevel) : (renderedInWorld ? "W" : "S"))
-						+ ":CT" + collateralThreat + ":TH" + threatHighlight
+						+ ":CT" + collateralThreat
 						+ ":Z" + zIndex
 						+ ":O" + ::Math.round(terrainOcc * 100.0) + "," + ::Math.round(foliageOcc * 100.0)
 						+ ":" + hp + ":" + headArmor + (hadHeadArmor ? "H" : "") + ":" + bodyArmor + (hadBodyArmor ? "B" : "")
@@ -2564,8 +2565,8 @@
 						posKey += "|" + id + ":" + tile.ID + ":" + (facingRight ? "R" : "L");
 				}
 
-				// Append move-preview destination tile threat '!' if the moving bro can be 1-shot or 2-shot there
-				if (movePreview != null && movePkg.destThreat.level >= 1)
+				// Append move-preview destination tile threat '!' only when the bro's danger level actually changes
+				if (showMoveDestExclam)
 				{
 					local moveThreat = movePkg.destThreat.level;
 					local mpTile = movePreview.tile;
@@ -2589,7 +2590,6 @@
 						isMovePreview = true,
 						threatLevel = moveThreat,
 						collateralThreat = 0,
-						threatHighlight = 0,
 						facingRight = true,
 						isAllied = true,
 						drawSvgBars = false,

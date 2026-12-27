@@ -160,8 +160,6 @@
 		{
 			if (_newState == ::Const.MoraleState.Fleeing)
 				this.spawnStatusPopup(_actor, "FLEEING!", "morale-bad", "ui/icons/morale.png", 0.8);
-			else if (_newState == ::Const.MoraleState.Breaking)
-				this.spawnStatusPopup(_actor, "BREAKING", "morale-bad", "ui/icons/morale.png", 0.8);
 			else if (_newState == ::Const.MoraleState.Wavering)
 				this.spawnStatusPopup(_actor, "WAVERING", "morale-warn", "ui/icons/morale.png", 0.8);
 		}
@@ -241,9 +239,7 @@
 
 	function onDamageReceived( _actor, _attacker, _skill, _hitInfo, _preHp, _preArmor, _bodyPart, _tileX, _tileY, _tileLevel )
 	{
-		local wantDmg = this.isEnabled();
-		local wantStatus = this.isStatusEnabled();
-		if (!wantDmg && !wantStatus)
+		if (!this.isEnabled())
 			return;
 		if (_actor == null || _hitInfo == null)
 			return;
@@ -267,7 +263,6 @@
 		// When an actor dies inside onDamageReceived, their equipped armor/helmet may already
 		// be dropped onto the tile before we read getArmor(); use DamageInflictedArmor in that case.
 		local armorRemoved = 0.0;
-		local armorBroken = false;
 		if (_preArmor > 0.0)
 		{
 			if (killed)
@@ -281,61 +276,44 @@
 			{
 				local postArmor = _actor.getArmor(_bodyPart).tofloat();
 				armorRemoved = ::Math.maxf(0.0, _preArmor - postArmor);
-				if (postArmor <= 0.0 && armorRemoved > 0.0)
-					armorBroken = true;
 			}
 		}
 
-		if (wantDmg)
-		{
-			local hpPct = (_preHp > 0.0 && hpRemoved > 0.0)
-				? ::Math.clamp(::Math.round((hpRemoved / _preHp) * 100.0).tointeger(), 1, 100)
-				: 0;
-			local armorPct = (_preArmor > 0.0 && armorRemoved > 0.0)
-				? ::Math.clamp(::Math.round((armorRemoved / _preArmor) * 100.0).tointeger(), 1, 100)
-				: 0;
+		local hpPct = (_preHp > 0.0 && hpRemoved > 0.0)
+			? ::Math.clamp(::Math.round((hpRemoved / _preHp) * 100.0).tointeger(), 1, 100)
+			: 0;
+		local armorPct = (_preArmor > 0.0 && armorRemoved > 0.0)
+			? ::Math.clamp(::Math.round((armorRemoved / _preArmor) * 100.0).tointeger(), 1, 100)
+			: 0;
 
-			if (hpPct > 0 || armorPct > 0)
+		if (hpPct > 0 || armorPct > 0)
+		{
+			local camera = ::Tactical.getCamera();
+			local camPos = camera.getPos();
+			local uiScale = ::Settings.getVideoMode().UIScale;
+
+			this.__ActiveUntil = ::Time.getRealTimeF() + 1.8;
+			this.__LastCamKey = format("%f,%f,%f,%i,%f", camPos.X, camPos.Y, camera.Zoom, camera.Level, uiScale);
+			if (!this.__LoggedOnce)
 			{
-				local camera = ::Tactical.getCamera();
-				local camPos = camera.getPos();
-				local uiScale = ::Settings.getVideoMode().UIScale;
-
-				this.__ActiveUntil = ::Time.getRealTimeF() + 1.8;
-				this.__LastCamKey = format("%f,%f,%f,%i,%f", camPos.X, camPos.Y, camera.Zoom, camera.Level, uiScale);
-				if (!this.__LoggedOnce)
-				{
-					this.__LoggedOnce = true;
-					::logInfo(format("QoLCollection FloatingDamage spawned: actor=%i, arm=-%i%%, hp=-%i%%, killed=%s", _actor.getID(), armorPct, hpPct, killed ? "true" : "false"));
-				}
-				this.callJS("QoL_spawnFloatingDamage", {
-					actorId = _actor.getID(),
-					wx = _tileX,
-					wy = _tileY,
-					tileLevel = _tileLevel,
-					camX = camPos.X,
-					camY = camPos.Y,
-					zoom = camera.Zoom,
-					camLevel = camera.Level,
-					uiScale = uiScale,
-					hpPct = hpPct,
-					armorPct = armorPct,
-					isHead = (_bodyPart == ::Const.BodyPart.Head),
-					killed = killed
-				});
+				this.__LoggedOnce = true;
+				::logInfo(format("QoLCollection FloatingDamage spawned: actor=%i, arm=-%i%%, hp=-%i%%, killed=%s", _actor.getID(), armorPct, hpPct, killed ? "true" : "false"));
 			}
-		}
-
-		if (wantStatus && armorBroken)
-		{
-			local isHead = (_bodyPart == ::Const.BodyPart.Head);
-			this.spawnStatusPopup(
-				_actor,
-				isHead ? "HELM BROKEN" : "ARMOR BROKEN",
-				"break",
-				isHead ? "ui/icons/armor_head.png" : "ui/icons/armor_body.png",
-				0.5
-			);
+			this.callJS("QoL_spawnFloatingDamage", {
+				actorId = _actor.getID(),
+				wx = _tileX,
+				wy = _tileY,
+				tileLevel = _tileLevel,
+				camX = camPos.X,
+				camY = camPos.Y,
+				zoom = camera.Zoom,
+				camLevel = camera.Level,
+				uiScale = uiScale,
+				hpPct = hpPct,
+				armorPct = armorPct,
+				isHead = (_bodyPart == ::Const.BodyPart.Head),
+				killed = killed
+			});
 		}
 	}
 };

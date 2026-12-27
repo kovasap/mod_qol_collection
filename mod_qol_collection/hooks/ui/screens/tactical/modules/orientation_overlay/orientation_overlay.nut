@@ -10,6 +10,7 @@
 		::QoLCollection.StatusOverlay.onFrame();
 		::QoLCollection.MoraleBars.onFrame();
 		::QoLCollection.StatusVisuals.onFrame();
+		::QoLCollection.BagSwapBar.onFrame();
 		::QoLCollection.EndedTurnTint.onFrame();
 	}}.update;
 

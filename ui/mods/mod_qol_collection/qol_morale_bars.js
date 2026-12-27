@@ -1004,7 +1004,7 @@ QoL_MoraleBars.prototype.renderCurvedIconColumn = function( _container, _sigProp
 };
 
 // Helper: draws a crisp red (1-shot) or yellow (2-shot) exclamation mark into _svg at (_exX, _exY).
-QoL_MoraleBars.prototype.appendThreatExclamation = function( _svg, _exX, _exY, _threat, _ringed )
+QoL_MoraleBars.prototype.appendThreatExclamation = function( _svg, _exX, _exY, _threat )
 {
 	var isOneShot = (_threat >= 2);
 	var fillCol = isOneShot ? '#ff2c24' : '#ffd526';
@@ -1019,19 +1019,6 @@ QoL_MoraleBars.prototype.appendThreatExclamation = function( _svg, _exX, _exY, _
 		r: isOneShot ? '16.5' : '15.0',
 		fill: glowCol
 	}));
-
-	if (_ringed)
-	{
-		_svg.appendChild(this.makeSvgEl('circle', {
-			cx: _exX.toFixed(2),
-			cy: _exY.toFixed(2),
-			r: isOneShot ? '18.5' : '17.0',
-			fill: 'none',
-			stroke: fillCol,
-			'stroke-width': '2.0',
-			'stroke-dasharray': '4.5,3.5'
-		}));
-	}
 
 	var topW = stemW * 0.56;
 	var botW = stemW * 0.36;
@@ -1061,60 +1048,6 @@ QoL_MoraleBars.prototype.appendThreatExclamation = function( _svg, _exX, _exY, _
 	}));
 };
 
-// Helper: draws a subtle ground reticle under a threatening enemy causing a hovered/move-preview '!'
-QoL_MoraleBars.prototype.appendThreatReticle = function( _svg, _threatHighlight )
-{
-	var isOneShot = (_threatHighlight >= 2);
-	var col = isOneShot ? '#ff332b' : '#ffd526';
-	var fillCol = isOneShot ? 'rgba(255, 44, 36, 0.16)' : 'rgba(255, 213, 38, 0.14)';
-	var cx = QoL_MoraleBars.CENTER;
-	var cy = QoL_MoraleBars.CENTER + 30.0;
-	var rx = 34.0;
-	var ry = 16.5;
-
-	_svg.appendChild(this.makeSvgEl('ellipse', {
-		cx: cx.toFixed(1),
-		cy: cy.toFixed(1),
-		rx: rx.toFixed(1),
-		ry: ry.toFixed(1),
-		fill: fillCol,
-		stroke: '#000000',
-		'stroke-width': '5.2',
-		'stroke-dasharray': '11,6'
-	}));
-	_svg.appendChild(this.makeSvgEl('ellipse', {
-		cx: cx.toFixed(1),
-		cy: cy.toFixed(1),
-		rx: rx.toFixed(1),
-		ry: ry.toFixed(1),
-		fill: 'none',
-		stroke: col,
-		'stroke-width': '2.8',
-		'stroke-dasharray': '11,6'
-	}));
-
-	var ticks = [
-		[cx - rx - 5, cy, cx - rx + 4, cy],
-		[cx + rx - 4, cy, cx + rx + 5, cy],
-		[cx, cy - ry - 4, cx, cy - ry + 3],
-		[cx, cy + ry - 3, cx, cy + ry + 4]
-	];
-	for (var i = 0; i < ticks.length; ++i)
-	{
-		var tk = ticks[i];
-		_svg.appendChild(this.makeSvgEl('line', {
-			x1: tk[0].toFixed(1), y1: tk[1].toFixed(1),
-			x2: tk[2].toFixed(1), y2: tk[3].toFixed(1),
-			stroke: '#000000', 'stroke-width': '4.2', 'stroke-linecap': 'round'
-		}));
-		_svg.appendChild(this.makeSvgEl('line', {
-			x1: tk[0].toFixed(1), y1: tk[1].toFixed(1),
-			x2: tk[2].toFixed(1), y2: tk[3].toFixed(1),
-			stroke: col, 'stroke-width': '2.2', 'stroke-linecap': 'round'
-		}));
-	}
-};
-
 // Rebuilds SVG/icons in 260x260 local space ONLY when actor stats/facing/curve settings change.
 // NEVER called on camera drag or zoom!
 QoL_MoraleBars.prototype.renderEntryContent = function( _entry )
@@ -1138,20 +1071,18 @@ QoL_MoraleBars.prototype.renderEntryContent = function( _entry )
 	});
 
 	// Minimal battlefield UI mode (or move-preview destination tile threat '!'): show NO bars, dots,
-	// Nine Lives, or icon columns — only threat '!' badges and threatening-enemy ground reticles.
+	// Nine Lives, or icon columns — only threat '!' badges.
 	if (_entry.minimalMode === true || _entry.isMovePreview === true)
 	{
 		var isMovePrev = (_entry.isMovePreview === true);
 		var collat = _entry.collateralThreat || 0;
 		var threat = Math.max(_entry.threatLevel || 0, collat);
-		var ringed = isMovePrev || (collat > 0);
-		var thHigh = _entry.threatHighlight || 0;
-		var minSig = (isMovePrev ? 'MP|' : 'MIN|') + threat + '|' + (ringed ? 'R' : 'N') + '|TH' + thHigh + '|' + (isLeft ? 'L' : 'R') + '|' + Math.round(_entry.offsetX * 10) + '|' + Math.round(_entry.opacity * 100);
+		var minSig = (isMovePrev ? 'MP|' : 'MIN|') + threat + '|' + (isLeft ? 'L' : 'R') + '|' + Math.round(_entry.offsetX * 10) + '|' + Math.round(_entry.opacity * 100);
 		if (_entry.svgSig !== minSig)
 		{
 			_entry.svgSig = minSig;
 			_entry.svgHost.empty();
-			if (threat >= 1 || thHigh >= 1)
+			if (threat >= 1)
 			{
 				var csM = QoL_MoraleBars.CANVAS_SIZE;
 				var svgM = this.makeSvgEl('svg', {
@@ -1164,15 +1095,9 @@ QoL_MoraleBars.prototype.renderEntryContent = function( _entry )
 				svgM.style.pointerEvents = 'none';
 				svgM.style.opacity = '' + Math.max(0.88, _entry.opacity);
 
-				if (thHigh >= 1)
-					this.appendThreatReticle(svgM, thHigh);
-
-				if (threat >= 1)
-				{
-					var exX = isMovePrev ? QoL_MoraleBars.CENTER : spec.apexX;
-					var exY = isMovePrev ? (QoL_MoraleBars.CENTER - 4.0) : (QoL_MoraleBars.CENTER - 2.0);
-					this.appendThreatExclamation(svgM, exX, exY, threat, ringed);
-				}
+				var exX = isMovePrev ? QoL_MoraleBars.CENTER : spec.apexX;
+				var exY = isMovePrev ? (QoL_MoraleBars.CENTER - 4.0) : (QoL_MoraleBars.CENTER - 2.0);
+				this.appendThreatExclamation(svgM, exX, exY, threat);
 
 				_entry.svgHost[0].appendChild(svgM);
 			}
@@ -1213,11 +1138,9 @@ QoL_MoraleBars.prototype.renderEntryContent = function( _entry )
 	var moralePoly = this.buildMoraleFlagPoly(_entry);
 	var hasMoraleMask = (moralePoly !== null);
 	var fullCollat = _entry.collateralThreat || 0;
-	var fullThHigh = _entry.threatHighlight || 0;
-	var svgSig = (_entry.drawSvgBars || fullCollat > 0 || fullThHigh > 0) ? [
+	var svgSig = (_entry.drawSvgBars || fullCollat > 0) ? [
 		_entry.drawSvgBars ? 'SVG' : 'OVL',
 		'CT' + fullCollat,
-		'TH' + fullThHigh,
 		_entry.chunked ? 'C' : 'S',
 		isLeft ? 'L' : 'R',
 		_entry.capacity,
@@ -1244,7 +1167,7 @@ QoL_MoraleBars.prototype.renderEntryContent = function( _entry )
 		_entry.svgSig = svgSig;
 		_entry.svgHost.empty();
 
-		if (_entry.drawSvgBars || fullCollat > 0 || fullThHigh > 0)
+		if (_entry.drawSvgBars || fullCollat > 0)
 		{
 			var cs = QoL_MoraleBars.CANVAS_SIZE;
 			var svg = this.makeSvgEl('svg', {
@@ -1256,9 +1179,6 @@ QoL_MoraleBars.prototype.renderEntryContent = function( _entry )
 			svg.style.overflow = 'visible';
 			svg.style.pointerEvents = 'none';
 			svg.style.opacity = '' + (_entry.drawSvgBars ? _entry.opacity : Math.max(0.88, _entry.opacity));
-
-			if (fullThHigh >= 1)
-				this.appendThreatReticle(svg, fullThHigh);
 
 			if (_entry.drawSvgBars)
 			{
@@ -1324,7 +1244,7 @@ QoL_MoraleBars.prototype.renderEntryContent = function( _entry )
 
 			if (fullCollat >= 1)
 			{
-				this.appendThreatExclamation(svg, QoL_MoraleBars.CENTER, QoL_MoraleBars.CENTER - 42.0, fullCollat, true);
+				this.appendThreatExclamation(svg, QoL_MoraleBars.CENTER, QoL_MoraleBars.CENTER - 42.0, fullCollat);
 			}
 
 			_entry.svgHost[0].appendChild(svg);
@@ -1449,7 +1369,6 @@ QoL_MoraleBars.prototype.setEntries = function( _entries )
 		entry.isMovePreview = (data.isMovePreview === true);
 		entry.threatLevel = (typeof data.threatLevel === 'number') ? data.threatLevel : 0;
 		entry.collateralThreat = (typeof data.collateralThreat === 'number') ? data.collateralThreat : 0;
-		entry.threatHighlight = (typeof data.threatHighlight === 'number') ? data.threatHighlight : 0;
 		entry.turnOffX = (typeof data.turnOffX === 'number') ? data.turnOffX : 0.0;
 		entry.turnOffY = (typeof data.turnOffY === 'number') ? data.turnOffY : 0.0;
 		entry.drawSvgBars = (data.drawSvgBars !== false);

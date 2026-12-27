@@ -976,8 +976,6 @@ if (("Reforged" in ::getroottable()) && ::Reforged != null
 
 			local showToHit = (::QoLCollection.getSetting("ShowReforgedHitchanceDmgPct") == true);
 			local showToBeHit = (::QoLCollection.getSetting("ShowReforgedToBeHitDmgPct") == true);
-			if (!showToHit && !showToBeHit)
-				return ret;
 			if (this.__State == null || this.__State.Snapshot == null)
 				return ret;
 
@@ -994,6 +992,7 @@ if (("Reforged" in ::getroottable()) && ::Reforged != null
 					moveDestTile = sel;
 			}
 
+			local filteredRet = [];
 			local prevComputing = this.__State.IsComputing;
 			this.__State.IsComputing = true;
 			try
@@ -1004,17 +1003,52 @@ if (("Reforged" in ::getroottable()) && ::Reforged != null
 					foreach (data in ret)
 					{
 						if (data == null || !(data.id in snap.EntriesByID))
+						{
+							filteredRet.push(data);
 							continue;
+						}
 
 						local entry = snap.EntriesByID[data.id];
 						if (entry == null)
+						{
+							filteredRet.push(data);
 							continue;
+						}
 
 						local enemy = ::Tactical.getEntityByID(data.id);
 						if (enemy == null || !enemy.isAlive() || !enemy.isPlacedOnMap())
+						{
+							filteredRet.push(data);
 							continue;
+						}
 
-						if (showToHit && ("toHit" in data) && data.toHit != null && entry.ToHitSkill != null)
+						local hasToHit = ("toHit" in data) && data.toHit != null;
+						local hasToBeHit = ("toBeHit" in data) && data.toBeHit != null;
+
+						local enemySkillRef = entry.ToBeHitSkill;
+						if (enemySkillRef == null)
+						{
+							local bestHc = -1;
+							foreach (zocAtk in [entry.LeaveAttack, entry.ArriveAttack])
+							{
+								if (zocAtk != null && zocAtk.Skill != null && zocAtk.Hitchance > bestHc)
+								{
+									bestHc = zocAtk.Hitchance;
+									enemySkillRef = zocAtk.Skill;
+								}
+							}
+						}
+						local enemySkill = unwrapRef(enemySkillRef);
+
+						// Omit Reforged's hit-chance label on ranged enemies that our character cannot hit back
+						// (unless there is a melee ZoC leave/arrive warning).
+						if (!hasToHit && hasToBeHit && enemySkill != null && enemySkill.isRanged()
+							&& entry.LeaveAttack == null && entry.ArriveAttack == null)
+						{
+							continue;
+						}
+
+						if (showToHit && hasToHit && entry.ToHitSkill != null)
 						{
 							try
 							{
@@ -1028,24 +1062,10 @@ if (("Reforged" in ::getroottable()) && ::Reforged != null
 							}
 						}
 
-						if (showToBeHit && ("toBeHit" in data) && data.toBeHit != null)
+						if (showToBeHit && hasToBeHit && enemySkill != null)
 						{
 							try
 							{
-								local enemySkillRef = entry.ToBeHitSkill;
-								if (enemySkillRef == null)
-								{
-									local bestHc = -1;
-									foreach (zocAtk in [entry.LeaveAttack, entry.ArriveAttack])
-									{
-										if (zocAtk != null && zocAtk.Skill != null && zocAtk.Hitchance > bestHc)
-										{
-											bestHc = zocAtk.Hitchance;
-											enemySkillRef = zocAtk.Skill;
-										}
-									}
-								}
-								local enemySkill = unwrapRef(enemySkillRef);
 								if (attachPartDamage(enemy, enemySkill, subject, data.toBeHit, true))
 									++enriched;
 							}
@@ -1054,6 +1074,8 @@ if (("Reforged" in ::getroottable()) && ::Reforged != null
 								::logError("QoLCollection RF Hitchance toBeHit dmg error: " + err);
 							}
 						}
+
+						filteredRet.push(data);
 					}
 				};
 
@@ -1071,10 +1093,12 @@ if (("Reforged" in ::getroottable()) && ::Reforged != null
 			catch (outerErr)
 			{
 				::logError("QoLCollection RF Hitchance dmg error: " + outerErr);
+				this.__State.IsComputing = prevComputing;
+				return ret;
 			}
 			this.__State.IsComputing = prevComputing;
 
-			return ret;
+			return filteredRet;
 		};
 	}
 }

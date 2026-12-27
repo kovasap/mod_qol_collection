@@ -70,7 +70,7 @@
 		local tileLevel = 0;
 
 		if (::Tactical.isActive()
-			&& ("FloatingDamage" in ::QoLCollection) && (::QoLCollection.FloatingDamage.isEnabled() || ::QoLCollection.FloatingDamage.isStatusEnabled())
+			&& ("FloatingDamage" in ::QoLCollection) && ::QoLCollection.FloatingDamage.isEnabled()
 			&& _hitInfo != null && ::QoLCollection.FloatingDamage.isAttackHit(this, _attacker, _skill)
 			&& this.isAlive() && this.isPlacedOnMap() && !this.isHiddenToPlayer())
 		{

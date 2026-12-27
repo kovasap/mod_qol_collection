@@ -6,6 +6,7 @@
 		EnableActionListMenu = true,
 		ShowActionListLethalSkull = true,
 		HideTurnOrderBar = true,
+		EnableBattleBagSwapBar = true,
 		AutoPrimeOnHover = true,
 		EnableDockedBattleTooltips = true,
 		DockedTooltipGraceMs = 1500,
